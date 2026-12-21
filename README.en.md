@@ -1,8 +1,8 @@
-<a href="https://tiagocardosobezerra.github.io/zasatsu-bakuto/"><img width="100%" alt="Zasatsu Bakuto: the agent works, the domain opens, the machine spins with every tool and green tests hit the jackpot" src="assets/zasatsu-banner.svg" /></a>
+<a href="https://8323rr4.github.io/zasatsu-bakuto/"><img width="100%" alt="Zasatsu Bakuto: the agent works, the domain opens, the machine spins with every tool and green tests hit the jackpot" src="assets/zasatsu-banner.svg" /></a>
 
 <p align="center">
-  <a href="https://tiagocardosobezerra.github.io/zasatsu-bakuto/"><strong>Project site</strong></a> ·
-  <a href="https://tiagocardosobezerra.github.io/zasatsu-bakuto/#maquina"><strong>See the machine live</strong></a> ·
+  <a href="https://8323rr4.github.io/zasatsu-bakuto/"><strong>Project site</strong></a> ·
+  <a href="https://8323rr4.github.io/zasatsu-bakuto/#maquina"><strong>See the machine live</strong></a> ·
   <a href="#get-started-in-3-steps"><strong>Install</strong></a> ·
   <a href="#the-rules-of-the-domain"><strong>Rules</strong></a>
 </p>
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tiagocardosobezerra/zasatsu-bakuto/actions/workflows/test.yml"><img alt="test" src="https://github.com/tiagocardosobezerra/zasatsu-bakuto/actions/workflows/test.yml/badge.svg" /></a>
+  <a href="https://github.com/8323rr4/zasatsu-bakuto/actions/workflows/test.yml"><img alt="test" src="https://github.com/8323rr4/zasatsu-bakuto/actions/workflows/test.yml/badge.svg" /></a>
   <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-ffd23f?style=flat-square" />
   <img alt="Node.js 20+" src="https://img.shields.io/badge/node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" />
   <img alt="Electron" src="https://img.shields.io/badge/electron-33-47848F?style=flat-square&logo=electron&logoColor=white" />
@@ -35,7 +35,7 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
   </tr>
 </table>
 
-> **Want to see it before installing?** The [project site](https://tiagocardosobezerra.github.io/zasatsu-bakuto/) runs the real machine in your browser, playing the same session as `ryoiki demo`. The site is in Portuguese.
+> **Want to see it before installing?** The [project site](https://8323rr4.github.io/zasatsu-bakuto/) runs the real machine in your browser, playing the same session as `ryoiki demo`. The site is in Portuguese.
 
 ## What it does for you
 
@@ -82,7 +82,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and [Claude Code](https://cla
 ### 1. Install
 
 ```bash
-git clone https://github.com/tiagocardosobezerra/zasatsu-bakuto.git
+git clone https://github.com/8323rr4/zasatsu-bakuto.git
 cd zasatsu-bakuto
 npm install
 npm link
@@ -308,7 +308,7 @@ To track down a sound that played when it should not, run with `ZASATSU_SOUND_LO
 
 ## Credits
 
-**Creator:** Tiago Cardoso Bezerra | [tiagocardosobezerra](https://github.com/tiagocardosobezerra)
+**Creator:** Tiago Cardoso Bezerra | [8323rr4](https://github.com/8323rr4)
 
 Named after Kinji Hakari's Domain Expansion in Jujutsu Kaisen, the sorcerer who turned a pachinko machine into a fighting technique and trusts his victory to luck.
 

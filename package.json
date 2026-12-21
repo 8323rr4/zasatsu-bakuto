@@ -6,11 +6,11 @@
   "author": "Tiago Cardoso Bezerra",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tiagocardosobezerra/zasatsu-bakuto.git"
+    "url": "git+https://github.com/8323rr4/zasatsu-bakuto.git"
   },
-  "homepage": "https://tiagocardosobezerra.github.io/zasatsu-bakuto/",
+  "homepage": "https://8323rr4.github.io/zasatsu-bakuto/",
   "bugs": {
-    "url": "https://github.com/tiagocardosobezerra/zasatsu-bakuto/issues"
+    "url": "https://github.com/8323rr4/zasatsu-bakuto/issues"
   },
   "bin": {
     "ryoiki": "bin/ryoiki.js"
