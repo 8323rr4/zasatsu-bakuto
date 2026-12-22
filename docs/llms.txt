@@ -1,0 +1,22 @@
+# Zasatsu Bakuto
+
+> Máquina de pachinko gratuita e de código aberto que fica no canto da tela e mostra o que o Claude Code está fazendo. Quando o agente precisa da pessoa, ela chama pelo nome da conversa.
+
+É um overlay para quem trabalha com agentes de IA e não quer vigiar o terminal. Foi criado pelo Bezerra (8323rr4).
+
+- Cada ferramenta que o agente termina gira os rolos, com 1 chance em 239 de jackpot. Testes rodando viram "riichi".
+- O resultado real de testes, build e lint aparece sempre na linha da conversa, sem depender da sorte.
+- Cada conversa em andamento tem a sua linha, com o contexto em uso e o tempo de turno.
+- O comando `ryoiki status` resume o dia: turnos, testes, builds e o tempo que os agentes ficaram esperando.
+- Tem modo discreto e pode ser usado em live, como fonte de navegador no OBS.
+- Privacidade: roda em 127.0.0.1, sem conta e sem telemetria.
+- Requisitos: Node.js 20 ou mais novo e Claude Code. Codex CLI, Gemini CLI, Cursor e Aider ainda não têm adaptador pronto.
+
+## Links principais
+
+- [Página do projeto](https://8323rr4.github.io/zasatsu-bakuto/): apresentação completa
+- [Código no GitHub](https://github.com/8323rr4/zasatsu-bakuto): repositório, com licença MIT
+- [README](https://github.com/8323rr4/zasatsu-bakuto/blob/main/README.md): documentação em português
+- [README em inglês](https://github.com/8323rr4/zasatsu-bakuto/blob/main/README.en.md): documentação em inglês
+
+Projeto de fã, sem vínculo com Jujutsu Kaisen, seus autores e editoras, nem com a Anthropic.
