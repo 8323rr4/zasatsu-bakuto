@@ -137,11 +137,11 @@ function shellResult(base, payload, failed) {
   if (run.kind === 'test') {
     const passed = together(steps.filter((x) => x.step.kind === 'test'));
     // Something broke, even when nobody can say which step.
-    if (bad.length || (failed && !cut)) signal.failure = (passed === false && firstFailedTest(text)) || firstError(text);
+    if (bad.length || (failed && !cut)) signal.failure = (passed === false && firstFailedTest(text)) || (bad.length && firstError(bad[0].text)) || firstError(text);
     // `npm test && npm run build`: green tests, and a build that broke.
     return { ...signal, kind: 'test-end', key: 'test', passed, summary: testSummary(text), ...(broken && { check: { type: broken.step.kind, passed: false } }) };
   }
-  if (bad.length || (failed && !cut)) signal.failure = firstError(text);
+  if (bad.length || (failed && !cut)) signal.failure = (bad.length && firstError(bad[0].text)) || firstError(text);
   const fine = checks.filter((x) => x.outcome === 'ok' && checks.every((o) => o.step.kind !== x.step.kind || o.outcome === 'ok')).pop();
   const shown = broken || fine;
   return { ...signal, check: { type: shown ? shown.step.kind : run.kind, passed: broken ? false : fine ? true : null } };

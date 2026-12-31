@@ -51,7 +51,7 @@ function split(steps, text) {
     const before = heads.slice(0, i + 1).filter((at) => at >= 0).pop();
     return {
       started: heads[i] >= 0,
-      waiting: named && Boolean(s.script) && heads[i] < 0 && !twice(s), // npm would have named it
+      waiting: named && Boolean(s.script) && heads[i] < 0 && !twice(s) && !s.hidden, // npm would have named it, and no pipe cut that
       text: text.slice(before === undefined ? 0 : before, next === undefined ? text.length : next),
       // Who else may have printed this: steps without a name of their own.
       others: steps.filter((o, j) => j !== i && (o.kind || !o.script) && heads.slice(Math.min(i, j) + 1, Math.max(i, j) + 1).every((at) => at < 0)),
@@ -106,7 +106,7 @@ function judgeChain(chain, parts, exit) {
   const may = chain.map((s, i) => i).filter((i) => i >= from && i < to && (i === last || !chain[i].hidden));
   let broken = -1;
   // `npm run build` may lint first, and npm names that lint too.
-  const nested = exit && may.length === 1 && chain[may[0]].script && chain[may[0]].kind !== 'build' && /\berror during build\b|\bFailed to compile\b/.test(parts[may[0]].text) ? chain.slice(0, may[0]).findIndex((s) => s.kind === 'build') : -1;
+  const nested = exit && may.length === 1 && chain[may[0]].script && !['build', 'test'].includes(chain[may[0]].kind) && /\berror during build\b|\bFailed to compile\b/.test(parts[may[0]].text) ? chain.slice(0, may[0]).findIndex((s) => s.kind === 'build') : -1;
   if (nested >= 0) {
     broken = nested;
     out.fill(null, nested);
@@ -118,7 +118,9 @@ function judgeChain(chain, parts, exit) {
       if (!found.length) continue;
       const kinds = new Set(found.map((i) => chain[i].kind));
       const builds = chain[found[0]].kind === 'types' && may.some((i) => i < found[0] && chain[i].kind === 'build') && !WORKED.build(parts[found[0]].text);
-      if (kinds.size === 1 && !builds) [broken] = found;
+      // Playwright and a unit test runner report in their own ways.
+      const e2e = found.length > 1 ? found.find((i) => /\bplaywright\b/.test(chain[i].command)) : undefined;
+      if (kinds.size === 1 && !builds) broken = e2e === undefined ? found[0] : /^\s*\d+\) \[[^\]]+\] ›/m.test(parts[e2e].text) ? e2e : found.find((i) => i !== e2e);
       break;
     }
     if (broken < 0 && !exit) broken = may.find((i) => said[i] === 'bad') ?? -1;
@@ -138,7 +140,7 @@ function judgeChain(chain, parts, exit) {
   return out;
 }
 
-// [{ step, outcome }] for every test, build, lint and type check of the line.
+// [{ step, outcome, text }] for every test, build, lint and type check of the line.
 function judgeLine(run, raw, failed) {
   const text = String(raw);
   const steps = run.groups.flat();
@@ -166,10 +168,14 @@ function judgeLine(run, raw, failed) {
     if (only >= 0 && steps.filter((s) => s.kind === 'test').length === 1 && outcomes[only] !== 'bad') {
       outcomes[only] = 'bad';
       const chain = run.groups.find((c) => c.includes(steps[only]));
-      for (const s of chain.slice(chain.indexOf(steps[only]) + 1)) outcomes[steps.indexOf(s)] = null;
+      const at = chain.indexOf(steps[only]);
+      chain.forEach((s, i) => {
+        if (i > at) outcomes[steps.indexOf(s)] = null;
+        else if (i < at && !s.hidden) outcomes[steps.indexOf(s)] = 'ok'; // or the tests would not have run
+      });
     }
   }
-  return steps.map((step, i) => ({ step, outcome: outcomes[i] })).filter(({ step }) => step.kind);
+  return steps.map((step, i) => ({ step, outcome: outcomes[i], text: parts[i].text })).filter(({ step }) => step.kind);
 }
 
 module.exports = { judgeLine };

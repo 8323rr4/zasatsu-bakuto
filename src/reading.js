@@ -35,7 +35,7 @@ function firstFailedTest(raw) {
 }
 
 // The first line that says what is wrong in a build, a linter or any command.
-const ERROR_LINE = /\berror\b(?!s?[:\s]*0\b)|\bTS\d{4}\b|\bcannot\b|\bnot found\b|\bfailed\b|\bException\b|\bfatal:|\bundefined\b|\bnot met\b|\btoo many warnings\b|\bnot reached\b|^\S+\.\w+:\d+:\d+: /i;
+const ERROR_LINE = /\berror\b(?!s?[:\s]*0\b)|\bTS\d{4}\b|\bcannot\b|\bnot found\b|\bfailed\b|\bException\b|\bfatal:|\bundefined\b|^Code style issues|\bnot met\b|\btoo many warnings\b|\bnot reached\b|^\S+\.\w+:\d+:\d+: /i;
 const NOISE = /^(?:Exit code \d+|npm (?:ERR!|error)( (code|errno|path|syscall|command|A complete log|Lifecycle).*)?|\s*at\s|error Command failed)/i;
 function firstError(raw) {
   const lines = withoutPassingLines(plain(raw)).split('\n').map(clean).filter((line) => line && !NOISE.test(line));

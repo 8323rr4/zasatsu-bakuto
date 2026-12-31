@@ -211,6 +211,13 @@ function covers(green, red) {
 //             scope   what it is about, see scopeOf
 //             hidden  a pipe or || hides its exit code
 //             filtered only some lines of its output are shown: `tsc | grep x`
+// The script npm will name as it starts it, or null when it will not.
+function scriptOf(command) {
+  if (!/^(?:npm|pnpm)\s/.test(command) || /\s(?:-s|--silent|--loglevel|-r|--recursive|--filter|-F|--workspaces|-ws)(?:[=\s]|$)/.test(command.split(' -- ')[0])) return null;
+  const words = command.replace(/\s(?:--prefix|--workspace|--dir|-w|-C)(?:=|\s+)\S+/g, '').split(/\s+/).slice(1);
+  return words.filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null;
+}
+
 const IDLE = /^(?:cd|echo|export|source|set|pushd|popd|Set-Location|Write-Output|Write-Host|true|:)(?:\s|$)/i; // no step of anything
 function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
@@ -236,7 +243,7 @@ function readCommand(line) {
       if (source && !forErrors && /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(command)) source.filtered = true;
       if (source && then === '||') source.hidden = true;
     } else if (!IDLE.test(command)) {
-      const script = kinds[i] && /^(?:npm|pnpm)\s/.test(command) ? command.split(/\s+/).slice(1).filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null : null;
+      const script = kinds[i] ? scriptOf(command) : null;
       group.push({ command, kind: kinds[i], script, scope: kinds[i] ? scopeOf(command, kinds[i], quotes, dir) : null, hidden: then === '||' || then === '&' || (then === '|' && !pipefail), filtered: false });
     } else if (then !== '&&' && i > 0 && commands[i - 1].then === '||' && groups.length > 1) groups.pop(); // `|| true`
     piped = then === '|';

@@ -317,6 +317,19 @@ test('commands joined by ; are judged one by one', () => {
   assert.equal(ran('npm run build 2>&1 | tail -20', '✓ built in 1.03s\nError: boom\n    at x').check.passed, null);
 });
 
+test('a pipe may cut the name of the script; some scripts are never named', () => {
+  const lint = '\n> shop@1.0.0 lint\n> eslint .\n\n';
+  const jest = '  ● a › b\n\nTests:       1 failed, 11 passed, 12 total';
+  assert.deepEqual([ran('npm run lint && npm test 2>&1 | tail -30', lint + jest)].map((s) => [s.passed, s.failure, s.greens.map((g) => g.key)])[0], [false, 'a › b', ['lint']]);
+  assert.deepEqual(ran('npm run lint && npm run build | tail -5', `${lint}error during build:\nx`).check, { type: 'build', passed: false });
+  for (const line of ['npm run lint && npm --prefix web test', 'npm run lint && npm test --silent', 'npm run lint && pnpm --filter web test', 'npm run lint && pnpm -r test']) {
+    const s = broke(line, `Exit code 1\n${lint}${jest}`);
+    assert.deepEqual([s.passed, s.check], [false, undefined], line);
+  }
+  const e2e = broke('npx vitest run && npx playwright test', 'Exit code 1\n Tests  12 passed (12)\n  1) [chromium] › a.spec.ts:3:1 › login\n  1 failed\n  4 passed (4s)');
+  assert.deepEqual(e2e.reds.map((r) => r.scope.suite), ['e2e']);
+});
+
 test('questions stay while a subagent works; an answer given on the machine shows at once', () => {
   const s = createSessions();
   const note = (event, extra) => s.note(classify(hook(event, extra)));
