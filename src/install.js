@@ -249,7 +249,7 @@ function inspect({ settingsPath = defaultSettingsPath(), version = claudeVersion
   try {
     settings = readSettings(settingsPath).settings;
   } catch (err) {
-    return { settingsPath, error: err.message };
+    return { settingsPath, error: err.message, code: err.code };
   }
   const ours = ourHooksIn(settings);
   const statusLine = isOurStatusLine(settings.statusLine);

@@ -75,7 +75,7 @@ function dayLine(name, d) {
 
 // Prints what is wrong with the hooks. Answers whether there is something to repair.
 function reportHooks(check) {
-  if (check.error) console.log(say.hooksError(check.error));
+  if (check.error) console.log(check.code === 'BAD_SETTINGS' ? say.badSettings(check.settingsPath) : say.hooksError(check.error));
   else if (!check.hooks) console.log(say.hooksNone(check.settingsPath));
   else if (check.missing.length) console.log(say.hooksMoved(check.missing.join(', ')));
   else if (check.legacy || check.hooks !== check.expected || !check.statusLine || check.elsewhere) console.log(say.hooksPart(check.hooks, check.expected, check.statusLine));
