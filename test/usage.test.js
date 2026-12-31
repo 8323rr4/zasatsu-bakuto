@@ -32,7 +32,7 @@ function runStatusLine(args, input, env = {}) {
 
 test('install adds our status line; uninstall removes it', () => {
   const file = tempSettings({ model: 'opus' });
-  install({ settingsPath: file });
+  install({ settingsPath: file, version: '2.1.340' });
   assert.match(read(file).statusLine.command, /statusline\.js" --zasatsu-bakuto$/);
   uninstall({ settingsPath: file });
   assert.equal(read(file).statusLine, undefined);
@@ -42,8 +42,8 @@ test('install adds our status line; uninstall removes it', () => {
 test('a status line you already had is kept, wrapped, and given back on uninstall', () => {
   const mine = { type: 'command', command: 'bash ~/.claude/my-line.sh', padding: 2 };
   const file = tempSettings({ statusLine: mine });
-  install({ settingsPath: file });
-  install({ settingsPath: file });
+  install({ settingsPath: file, version: '2.1.340' });
+  install({ settingsPath: file, version: '2.1.340' });
   const wrapped = read(file).statusLine;
   assert.match(wrapped.command, /--then /, 'yours runs inside ours');
   assert.equal(wrapped.padding, 2);

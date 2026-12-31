@@ -34,11 +34,19 @@ const STATE_BY_KIND = {
   'test-end': 'working',
   attention: 'waiting',
   'turn-end': 'done',
+  'turn-error': 'error',
+  interrupted: 'idle',
 };
+const TURN_OVER = new Set(['turn-end', 'turn-error', 'interrupted', 'session-end']);
+// Claude Code repeats an unanswered permission prompt as a notification
+// after about 6 s. Once we have seen it do so, a prompt that is not repeated
+// was answered: the line goes back to work instead of waiting for the tool.
+const CONFIRM_MS = 10 * 1000;
 const BUSY = new Set(['working', 'riichi', 'waiting']);
 
 function createSessions({ now = Date.now } = {}) {
   const map = new Map();
+  let confirms = false; // this Claude Code repeats unanswered permission prompts
   let seq = 0; // orders conversations that act in the same millisecond
 
   function summary(s) {
@@ -51,7 +59,11 @@ function createSessions({ now = Date.now } = {}) {
       label: s.label,
       title: s.title,
       color: s.color,
-      state: gone ? 'idle' : s.state,
+      state: gone ? 'idle' : answered(s) ? 'working' : s.state,
+      why: s.state === 'waiting' || s.state === 'error' ? s.why || null : null, // permission | question | plan | limit | login | resume | error
+      asks: s.state === 'waiting' || s.state === 'error' ? s.asks || null : null, // what it wants to do, or the error
+      waitingSince: s.state === 'waiting' && !answered(s) ? s.waitingSince || null : null,
+      background: s.state === 'done' ? s.background || 0 : 0, // tasks still running after the turn
       detail: s.detail,
       lastAt: s.lastAt,
       turnStartedAt: gone ? null : s.turnStartedAt || null,
@@ -61,6 +73,8 @@ function createSessions({ now = Date.now } = {}) {
       context: s.context ?? null,
     };
   }
+
+  const answered = (s) => s.state === 'waiting' && s.asked && !s.confirmed && confirms && now() - s.asked >= CONFIRM_MS;
 
   // Working, but nothing has happened for a while: a long command, or stuck.
   function silent(s) {
@@ -80,20 +94,44 @@ function createSessions({ now = Date.now } = {}) {
     // or a question) or the end of its turn, to when it works again.
     const working = STATE_BY_KIND[signal.kind] === 'working' || STATE_BY_KIND[signal.kind] === 'riichi';
     s.waited = 0;
+    s.repeat = false;
+    if (signal.kind === 'attention') {
+      if (signal.confirmed) confirms = true;
+      // The same prompt again: one call is enough.
+      s.repeat = s.state === 'waiting' && (signal.confirmed || (s.why === signal.reason && s.asks === signal.detail));
+      s.confirmed = Boolean(signal.confirmed);
+      if (!s.repeat) s.asked = signal.ask ? now() : null;
+      if (!s.repeat || !s.asks) {
+        s.why = signal.reason || 'question';
+        s.asks = signal.detail || null;
+      }
+    }
+    if (signal.kind === 'turn-error') {
+      s.why = signal.reason || 'error';
+      s.asks = signal.detail || null;
+    }
+    if (signal.kind === 'turn-end') s.background = signal.background || 0;
     if (working && s.waitingSince) {
-      const waited = now() - s.waitingSince;
+      // The tool's own running time is not time spent waiting for you.
+      const waited = Math.max(0, now() - s.waitingSince - (signal.ranMs || 0));
       s.waited = waited <= WAIT_CAP_MS ? waited : 0;
       s.waitingSince = null;
     }
-    if ((signal.kind === 'attention' || signal.kind === 'turn-end') && !s.waitingSince) s.waitingSince = now();
+    if ((signal.kind === 'attention' || TURN_OVER.has(signal.kind)) && !s.waitingSince) s.waitingSince = now();
     if (signal.kind === 'turn-start' || (!s.turnStartedAt && STATE_BY_KIND[signal.kind] === 'working')) s.turnStartedAt = now();
-    if (signal.kind === 'turn-end') s.turnStartedAt = null;
+    if (TURN_OVER.has(signal.kind)) s.turnStartedAt = null;
     if (STATE_BY_KIND[signal.kind]) s.state = STATE_BY_KIND[signal.kind];
-    if (signal.detail && signal.kind !== 'attention') s.detail = signal.detail;
+    // "Still waiting for your input": the turn is over, even if its end was missed.
+    if (signal.kind === 'idle' && BUSY.has(s.state)) {
+      s.state = 'done';
+      s.turnStartedAt = null;
+    }
+    if (signal.detail && !['attention', 'idle', 'turn-error'].includes(signal.kind)) s.detail = signal.detail;
     // The last test run's real result, whatever the machine made of it: a
     // riichi can miss on green tests, and tests from a conversation that
     // does not own the riichi play no riichi at all.
-    if (signal.kind === 'test-end') s.lastTest = { passed: signal.passed ?? null, summary: signal.summary || null, at: now() };
+    if (signal.kind === 'test-end' && !signal.cut) s.lastTest = { passed: signal.passed ?? null, summary: signal.summary || null, at: now() };
+    if (signal.kind === 'session-end') map.delete(s.id); // its line goes away
     if (signal.check) s.lastCheck = { ...signal.check, at: now() };
     s.lastAt = now();
     s.seq = ++seq;
@@ -127,4 +165,4 @@ function createSessions({ now = Date.now } = {}) {
   };
 }
 
-module.exports = { createSessions, colorFor, ACTIVE_MS, SILENT_MS, WAIT_CAP_MS };
+module.exports = { createSessions, colorFor, ACTIVE_MS, SILENT_MS, WAIT_CAP_MS, CONFIRM_MS, TURN_OVER };

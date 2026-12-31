@@ -8,9 +8,10 @@
 //   - the domain only closes when no conversation is still working
 //   - a conversation that ends its turn during its own test riichi lets
 //     that riichi expire, without closing the domain on the others
+//   - during the 4:11 round every test result counts, whoever ran it
 
 const { createGame } = require('./game');
-const { createSessions } = require('./sessions');
+const { createSessions, TURN_OVER } = require('./sessions');
 
 function createMachine({ game = createGame(), sessions = createSessions() } = {}) {
   let riichiOwner = null; // the conversation whose tests the riichi is waiting for
@@ -27,6 +28,16 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
     const session = sessions.note(signal);
     const owned = riichiOwner !== null && game.riichiKind() === 'test';
     const out = [];
+    if (session.repeat || signal.kind === 'idle') return { session, events: out };
+    if (TURN_OVER.has(signal.kind)) {
+      if (sessions.busy(session.id).length) {
+        if (owned && riichiOwner === session.id) out.push(...track(game.handle({ ...signal, kind: 'riichi-expire' }), session));
+        out.push(game.announce(signal));
+        return { session, events: out };
+      }
+      out.push(...track(game.handle(signal), session));
+      return { session, events: out };
+    }
     switch (signal.kind) {
       case 'test-start':
         if (owned && riichiOwner !== session.id) {
@@ -35,14 +46,8 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
         }
         break;
       case 'test-end':
-        if (!owned || riichiOwner !== session.id) {
+        if (!game.inRound() && (!owned || riichiOwner !== session.id)) {
           out.push(...game.handle({ ...signal, kind: 'tool-start' }));
-          return { session, events: out };
-        }
-        break;
-      case 'turn-end':
-        if (sessions.busy(session.id).length) {
-          if (owned && riichiOwner === session.id) out.push(...track(game.handle({ ...signal, kind: 'riichi-expire' }), session));
           return { session, events: out };
         }
         break;

@@ -56,7 +56,7 @@ test('the domain only closes when no conversation is still working', () => {
   const m = createMachine({ game: createGame({ random: rng([], 0.99) }) });
   m.handle(sig('a', 'turn-start'));
   m.handle(sig('b', 'turn-start'));
-  assert.deepEqual(types(m.handle(sig('a', 'turn-end')).events), [], 'b still works');
+  assert.deepEqual(types(m.handle(sig('a', 'turn-end')).events), ['turn-end'], 'b still works');
   assert.equal(m.game.snapshot().domain, 'open');
   assert.ok(types(m.handle(sig('b', 'turn-end')).events).includes('collapse'));
   assert.equal(m.game.snapshot().domain, 'closed');
@@ -78,7 +78,7 @@ test('a conversation that leaves during its own riichi lets it expire; the domai
   m.handle(sig('b', 'turn-start'));
   m.handle(sig('a', 'tool-done', { tool: 'Edit' }));
   m.handle(sig('a', 'test-start'));
-  assert.deepEqual(types(m.handle(sig('a', 'turn-end')).events), ['miss']);
+  assert.deepEqual(types(m.handle(sig('a', 'turn-end')).events), ['miss', 'turn-end']);
   assert.equal(m.game.snapshot().domain, 'open');
   assert.ok(types(m.handle(sig('b', 'test-start')).events).includes('riichi'), 'the next tests get their riichi');
 });

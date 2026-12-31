@@ -10,8 +10,81 @@ const path = require('node:path');
 
 const MARKER = '--zasatsu-bakuto';
 const LEGACY_MARKERS = ['--agent-fever'];
-const TOOL_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'];
-const OTHER_EVENTS = ['SessionStart', 'UserPromptSubmit', 'Notification', 'Stop'];
+// Every event we listen to, and the Claude Code version that brought it. An
+// older Claude Code opens each terminal session with a warning about hook
+// events it does not know, so those are left out for it.
+const EVENTS = {
+  PreToolUse: null,
+  PostToolUse: null,
+  PostToolUseFailure: null,
+  SessionStart: null,
+  UserPromptSubmit: null,
+  Notification: null,
+  Stop: null,
+  SessionEnd: '1.0.85',
+  PermissionRequest: '2.0.45',
+  StopFailure: '2.1.78',
+  Interrupt: '2.1.335',
+};
+const TOOL_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest'];
+// With no version to go by, only the newest events are left out.
+const ASSUMED_VERSION = '2.1.78';
+
+function atLeast(version, wanted) {
+  const a = String(version).split('.').map(Number);
+  const b = String(wanted).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return true;
+}
+
+const eventsFor = (version) => Object.keys(EVENTS).filter((e) => !EVENTS[e] || atLeast(version || ASSUMED_VERSION, EVENTS[e]));
+
+// The Claude Code on this computer: what `claude --version` says, and what
+// the newest conversation says it ran on (the desktop app brings its own
+// copy). The older of the two decides which events are safe.
+function claudeVersion({ run = versionFromCommand, projects = path.join(os.homedir(), '.claude', 'projects') } = {}) {
+  const found = [run(), versionFromTranscripts(projects)].filter(Boolean);
+  return found.sort((a, b) => (atLeast(a, b) ? 1 : -1))[0] || null;
+}
+
+function versionFromCommand() {
+  try {
+    const { spawnSync } = require('node:child_process');
+    const { stdout } = spawnSync('claude --version', { shell: true, encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    return (String(stdout).match(/\b(\d+\.\d+\.\d+)\b/) || [])[1] || null;
+  } catch {
+    return null;
+  }
+}
+
+// Only the "version" field of the newest conversation file is looked at.
+function versionFromTranscripts(dir) {
+  let newest = null;
+  try {
+    for (const project of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!project.isDirectory()) continue;
+      for (const name of fs.readdirSync(path.join(dir, project.name))) {
+        if (!name.endsWith('.jsonl')) continue;
+        const file = path.join(dir, project.name, name);
+        const { mtimeMs, size } = fs.statSync(file);
+        if (!newest || mtimeMs > newest.mtimeMs) newest = { file, mtimeMs, size };
+      }
+    }
+    if (!newest) return null;
+    const want = Math.min(newest.size, 256 * 1024);
+    const buffer = Buffer.alloc(want);
+    const fd = fs.openSync(newest.file, 'r');
+    try {
+      fs.readSync(fd, buffer, 0, want, newest.size - want);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const all = [...buffer.toString('utf8').matchAll(/"version":"(\d+\.\d+\.\d+)"/g)];
+    return all.length ? all[all.length - 1][1] : null;
+  } catch {
+    return null;
+  }
+}
 
 function defaultSettingsPath() {
   return path.join(os.homedir(), '.claude', 'settings.json');
@@ -97,11 +170,10 @@ function stripOurHooks(hooks = {}) {
   return { hooks: out, removed };
 }
 
-function withOurHooks(settings, command = hookCommand()) {
+function withOurHooks(settings, command = hookCommand(), events = eventsFor(null)) {
   const { hooks } = stripOurHooks(settings.hooks);
   const handler = { type: 'command', command, async: true, timeout: 5 };
-  for (const event of TOOL_EVENTS) (hooks[event] ||= []).push({ matcher: '*', hooks: [handler] });
-  for (const event of OTHER_EVENTS) (hooks[event] ||= []).push({ hooks: [handler] });
+  for (const event of events) (hooks[event] ||= []).push(TOOL_EVENTS.includes(event) ? { matcher: '*', hooks: [handler] } : { hooks: [handler] });
   return { ...settings, hooks };
 }
 
@@ -122,7 +194,7 @@ function write(settingsPath, settings) {
 const ourHooksIn = (settings) =>
   Object.values(settings.hooks || {}).flat().flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [])).filter(isOurHook);
 
-function install({ settingsPath = defaultSettingsPath() } = {}) {
+function install({ settingsPath = defaultSettingsPath(), version = claudeVersion() } = {}) {
   const { settings, existed } = readSettings(settingsPath);
   // The backup is the file as it was before Zasatsu Bakuto touched it:
   // installing again (after an update, say) keeps that one.
@@ -132,8 +204,8 @@ function install({ settingsPath = defaultSettingsPath() } = {}) {
     const clean = !ourHooksIn(settings).length && !isOurStatusLine(settings.statusLine);
     if (clean || !fs.existsSync(backupPath)) fs.copyFileSync(settingsPath, backupPath);
   }
-  write(settingsPath, withOurStatusLine(withOurHooks(settings)));
-  return { settingsPath, backupPath };
+  write(settingsPath, withOurStatusLine(withOurHooks(settings, hookCommand(), eventsFor(version))));
+  return { settingsPath, backupPath, version, events: eventsFor(version) };
 }
 
 function uninstall({ settingsPath = defaultSettingsPath() } = {}) {
@@ -150,7 +222,7 @@ function uninstall({ settingsPath = defaultSettingsPath() } = {}) {
 
 // What "ryoiki status" reports: are our hooks and status line there, and
 // do they still point at files that exist (the folder may have moved)?
-function inspect({ settingsPath = defaultSettingsPath() } = {}) {
+function inspect({ settingsPath = defaultSettingsPath(), version = claudeVersion() } = {}) {
   let settings;
   try {
     settings = readSettings(settingsPath).settings;
@@ -165,7 +237,7 @@ function inspect({ settingsPath = defaultSettingsPath() } = {}) {
     .filter(Boolean);
   const missing = [...new Set(scripts)].filter((file) => !fs.existsSync(file));
   const legacy = ours.filter((h) => LEGACY_MARKERS.some((m) => h.command.includes(m))).length;
-  return { settingsPath, hooks: ours.length, expected: TOOL_EVENTS.length + OTHER_EVENTS.length, statusLine, missing, legacy };
+  return { settingsPath, hooks: ours.length, expected: eventsFor(version).length, version, statusLine, missing, legacy };
 }
 
-module.exports = { install, uninstall, inspect, withOurHooks, stripOurHooks, hookCommand, statusLineCommand, withOurStatusLine, withoutOurStatusLine, MARKER, LEGACY_MARKERS };
+module.exports = { eventsFor, claudeVersion, atLeast, EVENTS, install, uninstall, inspect, withOurHooks, stripOurHooks, hookCommand, statusLineCommand, withOurStatusLine, withoutOurStatusLine, MARKER, LEGACY_MARKERS };

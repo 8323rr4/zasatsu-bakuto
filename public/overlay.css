@@ -1262,7 +1262,8 @@ body.reduce #machine.miss, body.reduce #machine.riichi, body.reduce #machine.att
    while the jackpot screen is up (ch. 187) */
 .pop { left: 50%; right: auto; width: max-content; max-width: 86%; translate: -50% -50%; padding: 5px 14px 6px; }
 .pop[data-kind="yume"] { top: 86%; font-size: 22px; }
-body.fever-on #machine { opacity: 0; transition: opacity .3s ease; }
+body.fever-on #machine { background: none; border-color: transparent; box-shadow: none; }
+body.fever-on #machine > :not(.calls) { opacity: 0; transition: opacity .3s ease; }
 .pop[data-kind="yume"] { top: 91%; font-size: 18px; padding: 3px 12px 4px; }
 
 /* =========================================================
@@ -1782,3 +1783,34 @@ body.layout-mini .use .rs { display: none; }
 .use .lbl .tr, .use .rs .tr { white-space: nowrap; }
 /* Narrow layouts: the translation goes under the Japanese, as elsewhere */
 body.layout-compact .use .lbl .tr, body.layout-mini .use .lbl .tr { display: block; margin-left: 0; }
+
+/* =========================================================
+   Who needs you: in sight whatever the machine is playing
+   ========================================================= */
+.calls {
+  position: relative; z-index: 60; display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; row-gap: 2px; align-items: baseline;
+  margin: 0 0 8px; padding: 7px 10px; border-radius: 9px;
+  color: #04222a; background: var(--cyan); box-shadow: 0 0 0 2px #04222a, 0 0 18px rgba(59, 232, 255, .55);
+  animation: calls-in .3s cubic-bezier(.2, 1.6, .4, 1);
+}
+.calls[hidden] { display: none; }
+.calls b { font-size: 13px; }
+.calls .ja, .calls .tr { display: inline; color: #04222a; -webkit-text-fill-color: #04222a; text-shadow: none; }
+.calls .tr { margin-left: 5px; font-size: 11px; font-weight: 700; }
+.calls .why { font-size: 11px; justify-self: end; }
+.calls .why .ja { display: none; }
+body.no-tr .calls .why .ja { display: inline; }
+.calls .what { grid-column: 1 / -1; font: 600 11px/1.3 ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calls .what:empty, .calls small:empty { display: none; }
+.calls small { grid-column: 1 / -1; font-size: 10px; }
+@keyframes calls-in { from { scale: .92; opacity: 0; } }
+body.reduce .calls { animation: none; }
+body.fever-on #machine { z-index: 20; }
+body.layout-mini .calls { margin-bottom: 5px; padding: 4px 7px; grid-template-columns: 1fr; }
+body.layout-mini .calls b { font-size: 11px; }
+body.layout-mini .calls .why { justify-self: start; }
+#machine.idle:has(.calls:not([hidden])) { opacity: 1; filter: none; }
+.pop[data-kind="call"] { color: var(--cyan); }
+.conv[data-state="error"] .st { color: #ff9a9a; }
+.conv[data-state="error"] .dot { box-shadow: 0 0 0 2px #ff5a5a; }
+.conv[data-state="background"] .st { color: #c9b6ff; }

@@ -51,26 +51,6 @@
   const DEFAULT_ODDS = { normal: 239, increased: 24, faster: 239 };
   const COLOR_CALL = { red: 'chance', gold: 'hot', rainbow: 'kakutei' };
 
-  // The sure-hit effect: the rules dumped into the opponent's head.
-  const RULES = [
-    '「坐殺博徒」は実在のパチンコ台をモデルにした領域だ',
-    '図柄を3つ揃えれば大当たり',
-    '大当たり確率 約1/239 · 確変突入率 約75%',
-    '通常 → 大当たり → 確変 / 時短',
-    '時短: 規定回数消化 70 or 30回転',
-    '一回以上演出を発生させたらリーチに発展',
-    '保留玉 · シャッター · 疑似連',
-    '緑 < 赤 < 金',
-    '虹色や4回目はそれだけで大当たりが確定',
-    '交通系ICカードリーチ ★☆☆',
-    '座席争奪通勤リーチ ★★☆',
-    'うっかり特快便意我慢リーチ ★★☆',
-    '華金終電リーチ ★★★ 期待度80%超え',
-    'チャンスアップ: 夢背景 · 天ノ川カットイン · 群予告',
-    '群予告: 電車以外なら大当たり確定',
-    '大当たり: 呪力無制限 4分11秒 · 自動反転術式',
-  ];
-
   for (const row of document.querySelectorAll('.lamps')) {
     for (let n = 0; n < 18; n++) {
       const lamp = document.createElement('i');
@@ -387,6 +367,7 @@
       this.kyuin(3);
       for (let i = 0; i < 6; i++) this.tone(1568 + i * 220, 0.1, { type: 'square', vol: 0.035, at: 0.35 + i * 0.05, filter: 5000 });
     },
+    done() { this.tone(784, 0.16, { type: 'sine', vol: 0.05 }); this.tone(1175, 0.3, { type: 'sine', vol: 0.05, at: 0.12 }); },
     chime() { this.tone(988, 0.3, { type: 'sine', vol: 0.08 }); this.tone(1319, 0.5, { type: 'sine', vol: 0.08, at: 0.16 }); },
     close() { this.tone(196, 0.9, { type: 'triangle', vol: 0.08, to: 98 }); },
 
@@ -754,7 +735,8 @@
   let linesWanted = Infinity;
   const RECENT_MS = 2 * 60 * 1000; // a finished conversation keeps its line this long
   const ACTIVE_STATES = new Set(['working', 'riichi', 'waiting']);
-  const STATE_KEYS = { idle: 'stIdle', working: 'stWorking', riichi: 'stRiichi', waiting: 'stWaiting', done: 'stDone', round: 'stRound', silent: 'stSilent' };
+  const WHY_KEYS = { permission: 'whyPermission', question: 'whyQuestion', plan: 'whyPlan', limit: 'whyLimit', login: 'whyLogin', resume: 'whyResume', error: 'whyError' };
+  const STATE_KEYS = { error: 'stError', background: 'stBackground', idle: 'stIdle', working: 'stWorking', riichi: 'stRiichi', waiting: 'stWaiting', done: 'stDone', round: 'stRound', silent: 'stSilent' };
 
   function setWho(who) {
     if (who) currentWho = who;
@@ -789,7 +771,8 @@
   function renderSessions(msg) {
     if (msg) lastSessions = msg;
     const now = Date.now();
-    const list = (lastSessions ? lastSessions.list : []).filter((s) => ACTIVE_STATES.has(s.state) || now - s.lastAt < RECENT_MS);
+    const list = (lastSessions ? lastSessions.list : []).filter((s) => ACTIVE_STATES.has(s.state) || s.state === 'error' || now - s.lastAt < RECENT_MS);
+    renderCalls();
     const box = $('conv-lines');
     const show = linesWanted > 0 && list.length > 0;
     if (pointerOver) setPointer(false);
@@ -804,6 +787,7 @@
       li.dataset.id = s.id;
       let state = inRound && (s.state === 'working' || s.state === 'riichi') ? 'round' : s.state;
       if (s.silent) state = 'silent';
+      if (s.state === 'done' && s.background) state = 'background';
       li.dataset.state = state;
       li.style.setProperty('--c', s.color);
       const dot = document.createElement('i');
@@ -816,12 +800,12 @@
       title.textContent = s.title ? `“${s.title}”` : '';
       const chip = document.createElement('span');
       chip.className = 'st';
-      i18n.put(chip, STATE_KEYS[state] || 'stIdle', state === 'silent' ? { m: lines.minutesSince(s.lastAt, now) } : undefined);
+      i18n.put(chip, STATE_KEYS[state] || 'stIdle', state === 'silent' ? { m: lines.minutesSince(s.lastAt, now) } : state === 'background' ? { n: s.background } : undefined);
       const act = document.createElement('span');
       act.className = 'act';
       // How long this turn has run, then the last action.
       const busy = s.turnStartedAt && ACTIVE_STATES.has(s.state);
-      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', s.detail || ''].filter(Boolean).join(' · ');
+      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', s.asks || s.detail || ''].filter(Boolean).join(' · ');
       li.append(dot, name, title, chip, act);
       const results = lines.chips(s);
       if (results.length) {
@@ -840,6 +824,23 @@
     fitLines(list.length);
     markCurrent();
     whoChecks();
+  }
+
+  // Who needs you, always in sight: drawn from the conversations themselves,
+  // so it shows at once (it waits for no animation, not even the jackpot)
+  // and goes away the moment you answer.
+  function renderCalls() {
+    const box = $('calls');
+    const waiting = (lastSessions ? lastSessions.list : []).filter((s) => s.state === 'waiting').sort((a, b) => (a.waitingSince || 0) - (b.waitingSince || 0));
+    box.hidden = !waiting.length;
+    if (!waiting.length) return;
+    const s = waiting[0];
+    i18n.put($('calls-title'), 'yourTurnFrom', { who: s.label });
+    i18n.put($('calls-why'), WHY_KEYS[s.why] || 'whyQuestion');
+    $('calls-what').textContent = s.asks || '';
+    const more = $('calls-more');
+    if (waiting.length > 1) i18n.put(more, 'moreWaiting', { n: waiting.length - 1 });
+    else more.textContent = '';
   }
 
   // A real-result chip (see lines.js): ✓ 12, ✗ 1/12, build ✓, ctx 82%.
@@ -1300,7 +1301,7 @@
       await resolveRiichi(e, false);
       sound.miss();
       // Green tests that lose the draw must never read as red tests.
-      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp' }[e.reason] || 'miss';
+      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp', cut: 'testsCut' }[e.reason] || 'miss';
       setCabinet('miss', reason);
       await sleep(1600);
       setScene('stage');
@@ -1309,18 +1310,22 @@
       await sleep(700);
     },
 
-    async heal() {
-      setCabinet('heal', 'healBanner');
+    async heal(e) {
+      const red = e.tests && e.tests.passed === false;
+      setCabinet('heal', red ? 'healTestsRed' : 'healBanner');
       showPop('heal', 'heal');
       sound.heal();
-      await sleep(900);
+      await sleep(red ? 2600 : 900);
       setCabinet(null, 'unlimited');
     },
 
-    async bonus() {
+    async bonus(e) {
+      const green = e.tests && e.tests.passed;
+      if (green) setCabinet(null, 'testsGreen');
       showPop('bonus', 'bonus');
       sound.bonus();
-      await sleep(600);
+      await sleep(green ? 2200 : 600);
+      if (green) setCabinet(null, 'unlimited');
     },
 
     async 'round-end'(e) {
@@ -1345,24 +1350,42 @@
       await sleep(700);
     },
 
+    // The call bar and the chime already played (see receive).
     async attention() {
-      setCabinet('attention', currentWho ? 'yourTurnFrom' : 'yourTurn', { who: currentWho ? currentWho.label : '' });
-      sound.chime();
+      if (stillWaiting()) setCabinet('attention', currentWho ? 'yourTurnFrom' : 'yourTurn', { who: currentWho ? currentWho.label : '' });
     },
 
     // Another conversation (not on screen) needs you.
     async call(e) {
+      if (!stillWaiting()) return;
       setCabinet('attention', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
-      showPop('kakutei', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
-      sound.chime();
+      showPop('call', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
       await sleep(1200);
     },
 
-    async 'turn-end'() {
-      if (cabinet === 'attention' || machine.dataset.domain === 'round') return;
-      setCabinet('done', 'done');
+    // A turn ended by itself, by an error or a usage limit, or by you.
+    async 'turn-end'(e) {
+      const who = e.who ? e.who.label : e.label;
+      if (e.how && e.how !== 'interrupted') {
+        setCabinet('miss', { limit: 'errLimit', login: 'errLogin' }[e.how] || 'errApi', { who });
+        sound.close();
+        await sleep(2600);
+        return;
+      }
+      if (cabinet === 'attention') return;
+      const inRound = machine.dataset.domain === 'round';
+      const others = Boolean(lastSessions && lastSessions.list.some((s) => ACTIVE_STATES.has(s.state)));
+      if (e.background) setCabinet(inRound ? null : 'done', 'doneBackground', { who, n: e.background });
+      else setCabinet(inRound ? null : 'done', e.how ? 'doneStopped' : others || inRound ? 'doneFrom' : 'done', { who });
+      if (inRound || others) {
+        sound.done();
+        await sleep(1800);
+        if (inRound) setCabinet(null, 'unlimited');
+      }
     },
   };
+
+  const stillWaiting = () => !lastSessions || !lastSessions.list.length || lastSessions.list.some((s) => s.state === 'waiting');
 
   // ---------- Queue ----------
   const queue = [];
@@ -1429,6 +1452,8 @@
       return;
     }
     if (!handlers[e.type]) return;
+    // Being called cannot wait for the show to finish.
+    if (e.type === 'attention' || e.type === 'call') sound.chime();
     if (e.type === 'spin') {
       // Under a burst of tool calls, drop queued plain green spins.
       for (let i = queue.length - 1; i >= 0; i--) {

@@ -145,7 +145,11 @@ function createDomainServer({
   let demoSessions = null;
   function sessionsMessage() {
     linesSentAt = Date.now();
-    if (demoSessions) return { type: 'sessions', list: demoSessions.list().map((s) => ({ ...s, link: false })) };
+    if (demoSessions) {
+      // …but a real conversation that needs you still shows.
+      const real = sessions.list().filter((s) => s.state === 'waiting').map((s) => ({ ...s, link: links.has(s.id) }));
+      return { type: 'sessions', list: [...real, ...demoSessions.list().map((s) => ({ ...s, link: false }))] };
+    }
     return { type: 'sessions', list: sessions.list().map((s) => ({ ...s, link: links.has(s.id) })) };
   }
 
@@ -200,8 +204,10 @@ function createDomainServer({
     const signal = classify(payload);
     if (!signal) return [];
     const { session, events } = machine.handle(signal);
-    daily.note(signal, session.waited);
-    const own = each.handle(signal, session, sessions);
+    if (!session.repeat) daily.note(signal, session.waited);
+    // A repeated call for you, or a reminder, moves nothing.
+    const quiet = session.repeat || signal.kind === 'idle';
+    const own = each.handle(quiet ? { ...signal, kind: 'quiet' } : signal, session, sessions);
     const who = whoOf(session);
     lastWho = who;
     let played = events;
@@ -287,6 +293,8 @@ function createDomainServer({
   // Requests from web pages other than our own are refused: a random site
   // must not be able to drive the overlay. Hooks send no Origin header.
   function foreign(req) {
+    // Browsers say so when another site asks, even for an <img>.
+    if (req.headers['sec-fetch-site'] === 'cross-site') return true;
     const origin = req.headers.origin;
     if (!origin) return false;
     try {
@@ -303,7 +311,7 @@ function createDomainServer({
     return LOCAL_HOSTS.has(name);
   }
 
-  function readJson(req, limit, done) {
+  function readJson(req, res, limit, done) {
     let size = 0;
     const chunks = [];
     req.on('data', (chunk) => {
@@ -318,17 +326,34 @@ function createDomainServer({
       } catch {
         body = undefined;
       }
-      done(body);
+      try {
+        done(body);
+      } catch (err) {
+        log(`could not use ${req.url}: ${err.stack || err.message}`);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      }
     });
   }
 
+  // Nothing a request contains may bring the machine down.
   const server = http.createServer((req, res) => {
+    try {
+      route(req, res);
+    } catch (err) {
+      log(`bad request ${req.method}: ${err.message}`);
+      if (!res.headersSent) res.writeHead(400);
+      res.end();
+    }
+  });
+
+  function route(req, res) {
     const url = new URL(req.url, 'http://localhost');
 
-    if (!localHost(req) || (req.method === 'POST' && foreign(req))) return res.writeHead(403).end();
+    if (!localHost(req) || foreign(req)) return res.writeHead(403).end();
 
     if (req.method === 'POST' && url.pathname === '/event') {
-      return readJson(req, MAX_BODY, (body) => {
+      return readJson(req, res, MAX_BODY, (body) => {
         if (!body) return res.writeHead(400).end();
         ingest(body);
         res.writeHead(204).end();
@@ -336,7 +361,7 @@ function createDomainServer({
     }
 
     if (req.method === 'POST' && url.pathname === '/usage') {
-      return readJson(req, MAX_CONFIG_BODY, (body) => {
+      return readJson(req, res, MAX_CONFIG_BODY, (body) => {
         if (!body) return res.writeHead(400).end();
         const session = usageWindow(body.session);
         const week = usageWindow(body.week);
@@ -376,7 +401,7 @@ function createDomainServer({
 
     // The overlay's note of every sound it played (see overlay.js).
     if (req.method === 'POST' && url.pathname === '/sound-log') {
-      return readJson(req, MAX_CONFIG_BODY, (body) => {
+      return readJson(req, res, MAX_CONFIG_BODY, (body) => {
         if (!Array.isArray(body)) return res.writeHead(400).end();
         if (!SOUND_LOG) return res.writeHead(204).end();
         const file = path.join(path.dirname(configFile), 'sound-log.json');
@@ -428,7 +453,7 @@ function createDomainServer({
         return res.end(JSON.stringify(config));
       }
       if (req.method === 'POST') {
-        return readJson(req, MAX_CONFIG_BODY, (body) => {
+        return readJson(req, res, MAX_CONFIG_BODY, (body) => {
           if (!body) return res.writeHead(400).end();
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(setConfig(body)));
@@ -491,7 +516,7 @@ function createDomainServer({
     }
 
     res.writeHead(405).end();
-  });
+  }
 
   return {
     server,

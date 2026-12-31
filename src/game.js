@@ -69,6 +69,7 @@ const CHANCE_UP = {
   miss: { yume: 0.05, amanokawa: 0.04, group: 0.08, groupOther: 0 },
 };
 
+const TURN_OVER = new Set(['turn-end', 'turn-error', 'interrupted', 'session-end']);
 const DOOR_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 // `saved` is what `saved()` returned before: totals and the probability mode
@@ -84,6 +85,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   let round = null;
   let turnActive = false;
   let token = 0;
+  let owed = 0; // lottery wins drawn while another riichi was playing
   let last = { label: 'agent', session: 'default' };
   if (saved && typeof saved === 'object') restore(saved);
 
@@ -272,6 +274,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     if (riichi) {
       // A riichi is already playing: the spin is held as a reserve ball.
       if (kind === 'ball') addIndicator(kind, color);
+      if (won) owed += 1;
       return [event('hold', { indicator: { kind, color }, jitanEnded, detail: signal.detail })];
     }
     const ok = addIndicator(kind, color);
@@ -281,8 +284,24 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     return out;
   }
 
-  function handle(signal) {
-    if (!signal) return [];
+  // How a turn ended: on its own, by an error or a usage limit, or by you.
+  function turnOver(signal) {
+    turnActive = false;
+    const how = { 'turn-error': signal.reason || 'error', interrupted: 'interrupted' }[signal.kind] || null;
+    return event('turn-end', { how, detail: signal.detail, background: signal.background || 0 });
+  }
+
+  // A win drawn while another riichi played is played next.
+  function payOwed() {
+    if (!owed || riichi || domain !== 'open') return [];
+    owed -= 1;
+    return [startRiichi('lottery', true)];
+  }
+
+  function handle(raw) {
+    if (!raw) return [];
+    const over = TURN_OVER.has(raw.kind);
+    const signal = over ? { ...raw, kind: 'turn-end' } : raw;
     last = { label: signal.label, session: signal.session };
     const out = [];
     const working = ['turn-start', 'tool-start', 'tool-done', 'tool-fail', 'test-start', 'test-end'].includes(signal.kind);
@@ -298,14 +317,14 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
           out.push(event('heal', { detail: signal.detail }));
           break;
         case 'test-end':
-          out.push(event(signal.passed === false ? 'heal' : 'bonus', { detail: signal.detail }));
+          // The round heals and pays, and still says what the tests said.
+          out.push(event(signal.passed === false ? 'heal' : signal.passed ? 'bonus' : 'status', { detail: signal.detail, tests: { passed: signal.passed, summary: signal.summary || null } }));
           break;
         case 'attention':
           out.push(event('attention', { detail: signal.detail }));
           break;
         case 'turn-end':
-          turnActive = false;
-          out.push(event('turn-end'));
+          out.push(turnOver(raw));
           break;
         case 'riichi-expire':
           break;
@@ -354,9 +373,11 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
           // The real result always comes with the show: green tests that lose
           // the draw miss as 'tests-green', never as a bare ハズレ.
           const tests = { passed: signal.passed, summary: signal.summary || null };
-          if (signal.passed === false) out.push(miss('tests-red', signal.detail, tests));
+          if (signal.cut) out.push(miss('cut', signal.detail, tests));
+          else if (signal.passed === false) out.push(miss('tests-red', signal.detail, tests));
           else if (signal.passed == null) out.push(miss('unknown', signal.detail, tests));
           else out.push(riichi.hit ? jackpot(signal.detail, tests) : miss('tests-green', signal.detail, tests));
+          out.push(...payOwed());
         }
         break;
 
@@ -367,11 +388,11 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       // The conversation that started the tests ended its turn while others
       // keep the domain open: its riichi expires, the domain stays.
       case 'riichi-expire':
-        if (riichi && riichi.kind === 'test') out.push(miss('expired'));
+        if (riichi && riichi.kind === 'test') out.push(miss('expired'), ...payOwed());
         break;
 
       case 'turn-end':
-        turnActive = false;
+        owed = 0;
         if (riichi && riichi.kind === 'test') out.push(miss('expired'));
         if (!riichi) {
           domain = 'closed';
@@ -379,7 +400,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
           stats.renchan = 0;
           out.push(event('collapse'));
         }
-        out.push(event('turn-end'));
+        out.push(turnOver(raw));
         break;
 
       default:
@@ -406,6 +427,15 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
 
   return {
     handle,
+    // Tells the screen a turn ended while others keep the domain open.
+    announce(signal) {
+      last = { label: signal.label, session: signal.session };
+      const active = turnActive;
+      const e = turnOver(signal);
+      turnActive = active;
+      return e;
+    },
+    inRound: () => domain === 'round',
     resolve,
     tick,
     stats: () => ({ ...stats }),

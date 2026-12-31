@@ -21,7 +21,7 @@ function trimmed(raw) {
   if (raw.length <= 2 * KEEP_CHARS) return raw;
   try {
     const payload = JSON.parse(raw.toString('utf8'));
-    for (const key of ['tool_response', 'tool_input', 'error']) {
+    for (const key of ['tool_response', 'tool_input', 'error', 'last_assistant_message']) {
       const value = payload[key];
       if (typeof value === 'string' && value.length > KEEP_CHARS) payload[key] = value.slice(-KEEP_CHARS);
       if (value && typeof value === 'object') {

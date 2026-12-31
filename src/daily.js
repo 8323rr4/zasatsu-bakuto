@@ -40,7 +40,7 @@ function createDaily({ now = Date.now, saved = null } = {}) {
 
   // `waited` is how long the conversation had been waiting for you (sessions.js).
   function note(signal, waited = 0) {
-    if (!signal) return;
+    if (!signal || signal.repeat) return;
     const d = today();
     if (waited > 0) {
       d.waitMs += waited;

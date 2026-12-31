@@ -1,0 +1,194 @@
+'use strict';
+
+// What the machine tells you must be what happened: results behind pipes,
+// background commands, PowerShell, errors, interruptions, and calls that
+// are not calls.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { classify } = require('../src/classify');
+const { readCommand } = require('../src/commands');
+const { createMachine } = require('../src/machine');
+const { createSessions, CONFIRM_MS } = require('../src/sessions');
+const { createGame } = require('../src/game');
+const { createDomainServer } = require('../src/server');
+
+const hook = (hook_event_name, extra = {}) => ({ hook_event_name, session_id: 's1', cwd: 'C:\\code\\shop', ...extra });
+const ran = (command, stdout, tool_name = 'Bash') => classify(hook('PostToolUse', { tool_name, tool_input: { command }, tool_response: { stdout, stderr: '' } }));
+const broke = (command, error, extra = {}) => classify(hook('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command }, error, ...extra }));
+const types = (events) => events.map((e) => e.type);
+
+test('a pipe or "|| true" hides the exit code: the output decides, or nobody knows', () => {
+  assert.equal(ran('npm run build 2>&1 | tail -5', 'src/a.ts(3,1): error TS2304: Cannot find name').check.passed, false);
+  assert.equal(ran('npm run build || true', 'npm error code ELIFECYCLE').check.passed, false);
+  assert.equal(ran('npx eslint . | tail', '✖ 3 problems (3 errors, 0 warnings)').check.passed, false);
+  assert.equal(ran('npx eslint . | tail', '✖ 3 problems (0 errors, 3 warnings)').check.passed, null, 'only warnings: not said to have failed');
+  assert.equal(ran('npx tsc --noEmit | head', '').check.passed, true, 'tsc prints nothing when all is well');
+  assert.equal(ran('npm run build | tail', '✓ built in 2.1s').check.passed, true);
+  assert.equal(ran('npm run build | tail -1', 'something else').check.passed, null);
+  assert.equal(ran('npm run build', 'anything').check.passed, true, 'exit code 0 is enough');
+  assert.equal(ran('npm test | tail -3', 'done').passed, null);
+});
+
+test('counts from runners that hide behind a pipe', () => {
+  assert.equal(ran('node --test | tail', 'ℹ tests 5\nℹ pass 3\nℹ fail 2').passed, false);
+  assert.equal(ran('bun test | tail', ' 11 pass\n 1 fail\nRan 12 tests across 3 files.').passed, false);
+  assert.equal(ran('ctest | tail', '80% tests passed, 1 tests failed out of 5').passed, false);
+  assert.deepEqual(ran('ctest', '100% tests passed, 0 tests failed out of 5').summary, { passed: 5, failed: 0 });
+  assert.deepEqual(ran('cargo test', 'test result: ok. 4 passed; 0 failed; 0 ignored\ntest result: ok. 6 passed; 0 failed; 0 ignored').summary, { passed: 10, failed: 0 }, 'every binary counts');
+  assert.deepEqual(broke('bundle exec rspec', 'Exit code 1\n12 examples, 1 failure').summary, { passed: 11, failed: 1 });
+  assert.deepEqual(broke('vendor/bin/phpunit', 'Exit code 1\nTests: 12, Assertions: 30, Failures: 1.').summary, { passed: 11, failed: 1 });
+});
+
+test('the names of passing tests are not failures', () => {
+  for (const line of ['✓ shows 2 errors when invalid', '✔ returns exit code 1', 'ok 3 - got 500 errors', 'test parses 3 failures ... ok']) {
+    assert.equal(ran('npm test', `${line}\n5 passed`).passed, true, line);
+    assert.equal(ran('npm test | tail', `${line}\n5 passed`).passed, true, `${line} (piped)`);
+  }
+});
+
+test('PowerShell runs tests and builds too', () => {
+  assert.equal(classify(hook('PreToolUse', { tool_name: 'PowerShell', tool_input: { command: 'npm test' } })).kind, 'test-start');
+  assert.deepEqual(ran('npm test', '8 passed', 'PowerShell').summary, { passed: 8, failed: null });
+  assert.equal(ran('.\\gradlew.bat build', 'BUILD SUCCESSFUL in 3s', 'PowerShell').check.type, 'build');
+  assert.equal(readCommand('& "C:\\Program Files\\nodejs\\npm.cmd" test').kind, 'test');
+});
+
+test('more ways to run tests, and words that are not', () => {
+  for (const c of ['npm t', 'npm run test:unit', 'npm --prefix app test', 'pnpm -r test', 'pnpm --filter web test', 'yarn workspace web test', 'turbo run test', 'nx test api',
+    'php artisan test', 'python manage.py test', 'swift test', 'flutter test', 'timeout 60 npx vitest run', 'cross-env CI=1 jest', 'cd app && npm test', 'just test']) {
+    assert.equal(readCommand(c)?.kind, 'test', c);
+  }
+  for (const c of ['npm run tests-fake', 'npm install', 'cat <<EOF > a.md\nnpm test\nEOF', 'cargo test --help', 'grep -r "npm test" .', 'git commit -m "npm test"']) {
+    assert.equal(readCommand(c), null, c);
+  }
+});
+
+test('a command sent to the background has no result yet', () => {
+  assert.equal(classify(hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test', run_in_background: true } })).kind, 'tool-start');
+  const started = classify(hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test', run_in_background: true }, tool_response: { stdout: '', backgroundTaskId: 'b1' } }));
+  assert.equal(started.kind, 'tool-done');
+  const build = classify(hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm run build' }, tool_response: { stdout: '', backgroundTaskId: 'b1' } }));
+  assert.equal(build.check, undefined);
+});
+
+test('stopped, timed out or never started: that is not a red test', () => {
+  assert.equal(broke('npm test', 'Exit code 1\n1 failed').passed, false);
+  assert.equal(broke('npm test', 'aborted', { is_interrupt: true }).passed, null);
+  const slow = broke('npm test', 'Exit code 143\nCommand timed out after 2m 0s\n3 passed');
+  assert.deepEqual([slow.passed, slow.cut], [null, true]);
+  assert.equal(broke('npm run build && npm test', 'Exit code 2\nerror TS1005').passed, null, 'the build broke, the tests never ran');
+  assert.equal(broke('npm run build && npm test', 'Exit code 1\n2 failed, 3 passed').passed, false);
+  const s = createSessions();
+  s.note({ kind: 'test-end', session: 'a', passed: true, summary: { passed: 3 } });
+  s.note({ kind: 'test-end', session: 'a', passed: null, cut: true });
+  assert.equal(s.list()[0].lastTest.passed, true, 'a cut run does not erase the last real result');
+});
+
+test('only notifications that need you are calls', () => {
+  const n = (notification_type, message = 'x') => classify(hook('Notification', { notification_type, message }));
+  for (const quiet of ['auth_success', 'agent_completed', 'elicitation_complete', 'elicitation_response', 'quota_auto_resume_fired', 'plugin_notification']) assert.equal(n(quiet), null, quiet);
+  assert.deepEqual([n('permission_prompt').kind, n('permission_prompt').reason], ['attention', 'permission']);
+  assert.equal(n('elicitation_dialog').reason, 'question');
+  assert.equal(n('idle_prompt').kind, 'idle');
+  const ask = classify(hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -rf /home/x/data' } }));
+  assert.deepEqual([ask.kind, ask.reason, ask.detail], ['attention', 'permission', '$ rm -rf /home/x/data'], 'says the whole command');
+  const question = classify(hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which  database?' }] } }));
+  assert.deepEqual([question.reason, question.detail], ['question', 'Which database?']);
+});
+
+test('the reminder after a finished turn neither calls again nor holds the domain', () => {
+  const m = createMachine({ game: createGame({ random: () => 0.99 }) });
+  const send = (session, kind, extra) => m.handle({ session, label: session, kind, ...extra });
+  send('a', 'turn-start');
+  send('b', 'turn-start');
+  send('a', 'turn-end');
+  assert.deepEqual(send('a', 'idle').events, []);
+  assert.equal(m.sessions.find('a').state, 'done');
+  assert.ok(types(send('b', 'turn-end').events).includes('collapse'), 'the domain closes');
+});
+
+test('an unanswered prompt calls once; an answered one stops waiting', () => {
+  let t = 1;
+  const sessions = createSessions({ now: () => t });
+  const m = createMachine({ game: createGame({ random: () => 0.99, now: () => t }), sessions });
+  const ask = { session: 'a', label: 'a', kind: 'attention', reason: 'permission', ask: true, detail: '$ npm publish' };
+  const again = { session: 'a', label: 'a', kind: 'attention', reason: 'permission', confirmed: true, detail: 'Claude needs your permission' };
+  m.handle({ session: 'a', label: 'a', kind: 'turn-start' });
+  assert.ok(types(m.handle(ask).events).includes('attention'));
+  t += 6000;
+  assert.deepEqual(m.handle(again).events, [], 'the notification 6 s later is the same call');
+  assert.equal(sessions.list()[0].asks, '$ npm publish', 'and does not replace what it asks');
+  t += 60000;
+  assert.equal(sessions.list()[0].state, 'waiting', 'still waiting');
+  m.handle({ session: 'a', label: 'a', kind: 'tool-done', ranMs: 20000 });
+  assert.equal(sessions.find('a').waited, 46000, 'the 20 s the tool ran are not waiting');
+  m.handle(ask);
+  t += CONFIRM_MS;
+  assert.equal(sessions.list()[0].state, 'working', 'no reminder came: you answered');
+});
+
+test('an API error or usage limit ends the turn and says so; Esc ends it too', () => {
+  const m = createMachine({ game: createGame({ random: () => 0.99 }) });
+  m.handle(classify(hook('UserPromptSubmit', { prompt: 'go' })));
+  const { events } = m.handle(classify(hook('StopFailure', { error: 'rate_limit', last_assistant_message: 'API Error: Rate limit reached' })));
+  const end = events.find((e) => e.type === 'turn-end');
+  assert.equal(end.how, 'limit');
+  const line = m.sessions.list()[0];
+  assert.deepEqual([line.state, line.why, line.asks, line.turnStartedAt], ['error', 'limit', 'API Error: Rate limit reached', null]);
+  m.handle(classify(hook('UserPromptSubmit', { prompt: 'again' })));
+  const stopped = m.handle(classify(hook('Interrupt', { source: 'user', reason: 'stop' }))).events;
+  assert.equal(stopped.find((e) => e.type === 'turn-end').how, 'interrupted');
+  assert.equal(m.sessions.list()[0].state, 'idle');
+  m.handle(classify(hook('SessionEnd', { reason: 'other' })));
+  assert.equal(m.sessions.list().length, 0, 'its line goes away');
+});
+
+test('a turn that ends with tasks in the background says how many', () => {
+  const m = createMachine({ game: createGame({ random: () => 0.99 }) });
+  m.handle(classify(hook('UserPromptSubmit', { prompt: 'go' })));
+  const { events } = m.handle(classify(hook('Stop', { background_tasks: [{ id: 'x', type: 'shell' }] })));
+  assert.equal(events.find((e) => e.type === 'turn-end').background, 1);
+  assert.equal(m.sessions.list()[0].background, 1);
+});
+
+test('during the 4:11 round red tests heal, green ones pay, and both say the result', () => {
+  const values = [];
+  const game = createGame({ random: () => (values.length ? values.shift() : 0.01), pickSymbol: () => 7 });
+  const m = createMachine({ game });
+  const send = (kind, extra) => m.handle({ session: 'a', label: 'a', kind, ...extra }).events;
+  send('turn-start');
+  send('tool-done', { tool: 'Edit' });
+  if (!game.inRound()) {
+    const r = game.snapshot();
+    if (r.domain === 'open' && !game.riichiKind()) send('test-start');
+    if (game.riichiKind() === 'test') send('test-end', { passed: true });
+    else game.resolve(1);
+  }
+  assert.ok(game.inRound());
+  const red = send('test-end', { passed: false, summary: { passed: 1, failed: 1 } })[0];
+  assert.deepEqual([red.type, red.tests.passed], ['heal', false]);
+  assert.equal(send('test-end', { passed: true })[0].type, 'bonus');
+});
+
+test('no request brings the server down, and no other site reads it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-'));
+  const domain = createDomainServer({ port: 0, configFile: path.join(dir, 'c.json') });
+  const port = await domain.listen();
+  const status = (p, headers = {}) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p, headers }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject));
+  try {
+    assert.equal(await status('/custom/%'), 400);
+    assert.equal(await status('//'), 400);
+    assert.equal(await status('/health', { 'Sec-Fetch-Site': 'cross-site' }), 403);
+    assert.equal(await status('/health', { Origin: 'https://example.com' }), 403);
+    const weird = await fetch(`http://127.0.0.1:${port}/event`, { method: 'POST', body: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 5, tool_input: 'x', session_id: {} }) });
+    assert.ok(weird.status < 600);
+    assert.equal(await status('/health'), 200, 'still up');
+  } finally {
+    await domain.close();
+  }
+});

@@ -4,173 +4,45 @@
 // agent-agnostic signal the game understands. Adapters for other agents
 // only need to produce the same signal kinds.
 
-// A command line is split into the commands it runs (a && b; c | d), with
-// quoted text removed, so `git commit -m "make npm test pass"` runs no
-// tests. Each command is then matched from its start, past what usually
-// comes before the tool: VAR=1, sudo, npx, pnpm exec, uv run, ./ and so on.
-const RUNNER_PREFIX = /^(?:\w+=\S*\s+)*(?:sudo\s+)?(?:(?:npx|bunx|pnpx)\s+|(?:pnpm|yarn)\s+(?:exec|dlx)\s+|(?:uv|poetry|pipenv|bundle)\s+(?:run|exec)\s+)?(?:\.\/)?/i;
+const { SHELL_TOOLS, readCommand, isTestCommand, checkKind } = require('./commands');
+const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
 
-function commandsIn(line) {
-  return String(line)
-    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')
-    .split(/&&|\|\||[;|\n]/)
-    .map((part) => part.trim().replace(RUNNER_PREFIX, ''))
-    .filter(Boolean);
-}
+// Tools that stop the agent until you answer, whatever the permission mode.
+const ASKING_TOOLS = { AskUserQuestion: 'question', ExitPlanMode: 'plan' };
 
-const anchored = (parts) => new RegExp(`^(?:${parts.join('|')})`, 'i');
-
-const TEST_COMMAND = anchored(
-  [
-    String.raw`\b(npm|pnpm|yarn|bun)\s+(run\s+)?test\b`,
-    String.raw`\b(npx\s+)?(jest|vitest|mocha|ava|playwright\s+test|cypress\s+run)\b`,
-    String.raw`\bpytest\b`,
-    String.raw`\bpython3?\s+-m\s+(pytest|unittest)\b`,
-    String.raw`\b(tox|nox)\b`,
-    String.raw`\bgo\s+test\b`,
-    String.raw`\bcargo\s+(test|nextest)\b`,
-    String.raw`\bdotnet\s+test\b`,
-    String.raw`\bdeno\s+test\b`,
-    String.raw`\bnode\s+--test\b`,
-    String.raw`\bmix\s+test\b`,
-    String.raw`\b(rspec|phpunit|ctest)\b`,
-    String.raw`\bmvnw?\b.*\b(test|verify)\b`,
-    String.raw`\bgradlew?\b.*\b(test|check)\b`,
-    String.raw`\bmake\s+(test|check)\b`,
-  ],
-);
-
-// Order matters: a summary like "1 failed, 12 passed" is a failure.
-// FAIL only counts at the start of a line (jest, go, pytest, unittest), so a
-// test named "should FAIL gracefully" does not turn a green run red.
-const FAIL_MARKERS = [
-  /\b[1-9]\d*\s+(failed|failing|failures?|errors?)\b/i,
-  /\b(failures?|errors?|failed):\s*[1-9]/i,
-  /^\s*(--- )?FAIL(ED)?\b/m,
-  /^\s*Failed!\s/m,
-  /\bBUILD FAIL(URE|ED)\b/,
-  /Traceback \(most recent call last\)/,
-  /\bnpm (ERR!|error)/,
-  /\bexit(ed)?( with)? code:?\s*[1-9]/i,
-  /\btest result: FAILED/,
-  /^not ok\b/m,
-  /^# fail [1-9]/m,
-];
-
-const PASS_MARKERS = [
-  /\b[1-9]\d*\s+(passed|passing|tests? passed)\b/i,
-  /\bPASS\b/,
-  /\btest result: ok\b/,
-  /^ok\s+\S+/m,
-  /^OK( \(|$)/m,
-  /\ball tests passed\b/i,
-  /^# pass [1-9]/m,
-  /^\s*Passed!\s/m,
-  /\bBUILD SUCCESS(FUL)?\b/,
-];
-
-const MAX_OUTPUT = 20000;
-
-function isTestCommand(command) {
-  return typeof command === 'string' && commandsIn(command).some((c) => TEST_COMMAND.test(c));
-}
-
-// Builds, linters and type checks: not a riichi, but their result is worth
-// a glance. The exit code decides (PostToolUse = 0, PostToolUseFailure = not).
-const CHECK_COMMANDS = {
-  types: [
-    String.raw`\b(npx\s+)?tsc\b`,
-    String.raw`\b(npm|pnpm|yarn|bun)\s+(run\s+)?(typecheck|type-check|tsc|check-types)\b`,
-    String.raw`\b(mypy|pyright)\b`,
-    String.raw`\bcargo\s+check\b`,
-  ],
-  lint: [
-    String.raw`\b(npx\s+)?(eslint|biome\s+(check|lint)|prettier\s+(--check|-c))\b`,
-    String.raw`\b(npm|pnpm|yarn|bun)\s+(run\s+)?lint\b`,
-    String.raw`\b(ruff\s+check|ruff|flake8|pylint|rubocop|golangci-lint)\b`,
-    String.raw`\bcargo\s+clippy\b`,
-    String.raw`\bgo\s+vet\b`,
-  ],
-  build: [
-    String.raw`\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b`,
-    String.raw`\b(cargo|go|dotnet)\s+build\b`,
-    String.raw`\bmvnw?\b.*\b(package|compile|install)\b`,
-    String.raw`\bgradlew?\b.*\b(build|assemble)\b`,
-    String.raw`\b(npx\s+)?(vite|next|webpack)\s+build\b`,
-    String.raw`\bmake\s+build\b`,
-  ],
+// Which notifications mean "your turn". The rest (signed in, a background
+// agent finished, an answer was sent…) are not calls for you.
+const NOTIFICATIONS = {
+  permission_prompt: 'permission',
+  elicitation_dialog: 'question',
+  elicitation_url_dialog: 'question',
+  agent_needs_input: 'question',
+  quota_auto_resume_stale: 'resume',
+  quota_auto_resume_disabled: 'limit',
+  auth_storage_failure: 'login',
 };
-const CHECKS = Object.entries(CHECK_COMMANDS).map(([type, parts]) => [type, anchored(parts)]);
+const QUIET_NOTIFICATIONS = new Set(['auth_success', 'elicitation_complete', 'elicitation_response', 'agent_completed', 'quota_auto_resume_fired', 'plugin_notification']);
 
-// 'types' | 'lint' | 'build', or null.
-function checkKind(command) {
-  if (typeof command !== 'string' || isTestCommand(command)) return null;
-  const commands = commandsIn(command);
-  for (const [type, re] of CHECKS) if (commands.some((c) => re.test(c))) return type;
-  return null;
-}
+// Why a turn died. Claude Code's names, grouped by what you would do.
+const ERRORS = {
+  rate_limit: 'limit',
+  billing_error: 'limit',
+  account_on_hold: 'limit',
+  authentication_failed: 'login',
+  oauth_org_not_allowed: 'login',
+  cloud_credential_error: 'login',
+};
 
-function withCheck(signal, payload, passed) {
-  const type = payload.tool_name === 'Bash' ? checkKind(payload.tool_input && payload.tool_input.command) : null;
-  return type ? { ...signal, check: { type, passed } } : signal;
-}
-
-function responseText(response) {
-  if (response == null) return '';
-  if (typeof response === 'string') return response;
-  const parts = [];
-  for (const key of ['stdout', 'stderr', 'output', 'error', 'content', 'result']) {
-    const value = response[key];
-    if (typeof value === 'string') parts.push(value);
-  }
-  return parts.length ? parts.join('\n') : JSON.stringify(response);
-}
-
-const tailOf = (text) => (text.length > MAX_OUTPUT ? text.slice(-MAX_OUTPUT) : text);
-
-// true = green, false = red, null = could not tell. `exitOk` is true when
-// the command exited 0 (Claude Code's PostToolUse): that is green unless the
-// output says otherwise, e.g. `npm test | tail` hides a failing exit code.
-function judgeTestOutput(text, exitOk = false) {
-  const tail = tailOf(text);
-  if (FAIL_MARKERS.some((re) => re.test(tail))) return false;
-  if (PASS_MARKERS.some((re) => re.test(tail))) return true;
-  return exitOk ? true : null;
-}
-
-// The last number a pattern finds, or null.
-function lastCount(text, re) {
-  let value = null;
-  for (const m of text.matchAll(re)) value = Number(m[1]);
-  return value;
-}
-
-// How many tests passed and failed, as the runner reported it, or null.
-function testSummary(text) {
-  const tail = tailOf(text);
-  const maven = [...tail.matchAll(/Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)/g)].pop();
-  if (maven) {
-    const failed = Number(maven[2]) + Number(maven[3]);
-    return { passed: Math.max(0, Number(maven[1]) - failed), failed };
-  }
-  const unittest = lastCount(tail, /^Ran (\d+) tests?\b/gm);
-  if (unittest !== null) {
-    const failed = (lastCount(tail, /\bfailures=(\d+)/g) || 0) + (lastCount(tail, /\berrors=(\d+)/g) || 0);
-    return { passed: Math.max(0, unittest - failed), failed };
-  }
-  const passed = lastCount(tail, /(\d+)\s+(?:passed|passing)\b/gi) ?? lastCount(tail, /\bPassed:\s*(\d+)/g) ?? lastCount(tail, /^# pass (\d+)/gm);
-  const failed = lastCount(tail, /(\d+)\s+(?:failed|failing)\b/gi) ?? lastCount(tail, /\bFailed:\s*(\d+)/g) ?? lastCount(tail, /^# fail (\d+)/gm);
-  return passed === null && failed === null ? null : { passed, failed };
-}
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim();
 
 // The conversation's name: its title if it has one, else the start of the
 // last prompt.
 function conversationTitle(payload) {
   if (payload.session_title) return String(payload.session_title).slice(0, 60);
   if (typeof payload.prompt !== 'string') return undefined;
-  const text = payload.prompt.replace(/\s+/g, ' ').trim();
-  if (!text) return undefined;
-  return text.length > 48 ? `${text.slice(0, 47)}…` : text;
+  const text = oneLine(payload.prompt);
+  return text ? clip(text, 48) : undefined;
 }
 
 function sessionLabel(payload) {
@@ -180,6 +52,68 @@ function sessionLabel(payload) {
   return 'agent';
 }
 
+// What a tool call does, in a few words: the command it runs, the file it
+// touches, or the server and tool for MCP.
+function describeTool(payload) {
+  const input = payload.tool_input || {};
+  const name = String(payload.tool_name || 'tool');
+  if (SHELL_TOOLS.has(name) && input.command) return `${name === 'PowerShell' ? 'PS' : '$'} ${clip(oneLine(input.command), 60)}`;
+  const mcp = name.match(/^mcp__(?:plugin_)?(.+?)__(.+)$/);
+  if (mcp) return clip(`${mcp[1].split('_').pop()}: ${mcp[2].replace(/_/g, ' ')}`, 60);
+  const file = input.file_path || input.notebook_path || input.path;
+  if (file) return `${name} ${clip(String(file).replace(/[\\/]+$/, '').split(/[\\/]/).pop(), 48)}`;
+  const text = input.pattern || input.url || input.query || input.description || input.command || '';
+  return text ? `${name} ${clip(oneLine(text), 48)}` : name;
+}
+
+// The question itself, when the agent asks one.
+function questionOf(input) {
+  const first = input && Array.isArray(input.questions) ? input.questions[0] : null;
+  return first && typeof first.question === 'string' ? clip(oneLine(first.question), 120) : null;
+}
+
+// A failed call that says nothing about the code: stopped by you, or cut by
+// the time limit.
+function cutShort(payload, text) {
+  if (payload.is_interrupt) return true;
+  return /^(?:\[Request interrupted|The user doesn't want|Command timed out|.*\bcommand timed out after\b)/im.test(text.slice(0, 2000)) || /\nCommand timed out after /.test(text);
+}
+
+function shellResult(base, payload, failed) {
+  const input = payload.tool_input || {};
+  const run = readCommand(input.command);
+  const detail = describeTool(payload);
+  const plainSignal = { ...base, kind: failed ? 'tool-fail' : 'tool-done', detail };
+  const response = payload.tool_response;
+  // A background command has only just started: its result is not in yet.
+  if (!run || input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
+
+  const text = responseText(failed ? payload.error || response : response);
+  const cut = cutShort(payload, text) || Boolean(response && response.interrupted);
+  if (run.kind === 'test') {
+    const summary = testSummary(text);
+    let passed = judgeTestOutput(text, !failed && !run.masked);
+    // Failed, with nothing from the tests in it: red, unless something
+    // before them in the chain (`npm run build && npm test`) may have failed.
+    if (failed && passed !== false) passed = false;
+    if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
+    if (cut) passed = null;
+    return { ...base, kind: 'test-end', passed, summary, cut, detail };
+  }
+  let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind) : true;
+  if (cut) passed = null;
+  return { ...plainSignal, check: { type: run.kind, passed } };
+}
+
+function notification(base, payload) {
+  const type = payload.notification_type;
+  const text = payload.message ? clip(oneLine(payload.message), 120) : null;
+  if (QUIET_NOTIFICATIONS.has(type)) return null;
+  // The turn is over and you have not come back yet.
+  if (type === 'idle_prompt' || (!type && /waiting for your input/i.test(text || ''))) return { ...base, kind: 'idle', detail: text };
+  return { ...base, kind: 'attention', reason: NOTIFICATIONS[type] || (/permission/i.test(text || '') ? 'permission' : 'question'), confirmed: type === 'permission_prompt', detail: text || 'Agent needs you' };
+}
+
 function classify(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const base = {
@@ -187,31 +121,37 @@ function classify(payload) {
     label: sessionLabel(payload),
     title: conversationTitle(payload),
     tool: payload.tool_name || null,
+    ranMs: Number.isFinite(payload.duration_ms) ? payload.duration_ms : 0, // without the time spent waiting for you
   };
-  const command = payload.tool_input && payload.tool_input.command;
-  const testing = payload.tool_name === 'Bash' && isTestCommand(command);
+  const input = payload.tool_input || {};
+  const shell = SHELL_TOOLS.has(payload.tool_name);
 
   switch (payload.hook_event_name) {
-    case 'PreToolUse':
-      return testing
-        ? { ...base, kind: 'test-start', detail: command }
-        : { ...base, kind: 'tool-start', detail: describeTool(payload) };
+    case 'PreToolUse': {
+      const detail = describeTool(payload);
+      if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || detail };
+      return { ...base, kind: shell && !input.run_in_background && isTestCommand(input.command) ? 'test-start' : 'tool-start', detail };
+    }
+    case 'PermissionRequest':
+      // Asked the moment the prompt opens; the notification comes 6 s later.
+      if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || describeTool(payload) };
+      return { ...base, kind: 'attention', reason: 'permission', ask: true, detail: describeTool(payload) };
     case 'PostToolUse':
-      if (testing) {
-        const response = payload.tool_response;
-        const text = responseText(response);
-        const passed = response && response.interrupted ? null : judgeTestOutput(text, true);
-        return { ...base, kind: 'test-end', passed, summary: testSummary(text), detail: command };
-      }
-      return withCheck({ ...base, kind: 'tool-done', detail: describeTool(payload) }, payload, true);
+      return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', detail: describeTool(payload) };
     case 'PostToolUseFailure':
-      return testing
-        ? { ...base, kind: 'test-end', passed: false, summary: testSummary(responseText(payload.error || payload.tool_response)), detail: command }
-        : withCheck({ ...base, kind: 'tool-fail', detail: describeTool(payload) }, payload, false);
+      return shell ? shellResult(base, payload, true) : { ...base, kind: 'tool-fail', detail: describeTool(payload) };
     case 'Notification':
-      return { ...base, kind: 'attention', detail: payload.message || 'Agent needs you' };
-    case 'Stop':
-      return { ...base, kind: 'turn-end' };
+      return notification(base, payload);
+    case 'Stop': {
+      const background = Array.isArray(payload.background_tasks) ? payload.background_tasks.length : 0;
+      return { ...base, kind: 'turn-end', background };
+    }
+    case 'StopFailure':
+      return { ...base, kind: 'turn-error', reason: ERRORS[payload.error] || 'error', detail: clip(oneLine(payload.last_assistant_message || payload.error_details || payload.error || 'API error'), 120) };
+    case 'Interrupt':
+      return { ...base, kind: 'interrupted' };
+    case 'SessionEnd':
+      return { ...base, kind: 'session-end' };
     case 'UserPromptSubmit':
       return { ...base, kind: 'turn-start' };
     case 'SessionStart':
@@ -221,11 +161,4 @@ function classify(payload) {
   }
 }
 
-function describeTool(payload) {
-  const input = payload.tool_input || {};
-  const target = input.file_path || input.path || input.pattern || input.command || input.url || input.description || '';
-  const short = String(target).split(/[\\/]/).pop().slice(0, 48);
-  return short ? `${payload.tool_name} ${short}` : payload.tool_name || 'tool';
-}
-
-module.exports = { classify, isTestCommand, checkKind, judgeTestOutput, testSummary, responseText };
+module.exports = { classify, describeTool, isTestCommand, checkKind, judgeTestOutput, testSummary, responseText };
