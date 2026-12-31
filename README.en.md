@@ -31,7 +31,7 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
     <td align="center" width="20%"><h3>4:11</h3><sub>round when green tests hit the 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>test runners recognized, in Bash and PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>agent events leaving your PC: everything on 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>135</h3><sub>tests running on Linux, Windows and macOS</sub></td>
+    <td align="center" width="20%"><h3>137</h3><sub>tests running on Linux, Windows and macOS</sub></td>
   </tr>
 </table>
 
@@ -42,7 +42,7 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
 * **Shows what the agent is doing, without you watching the terminal.** Editing a file closes the シャッター doors, reading or running a command throws a reserve ball, a failure is a blow, and doing again what failed undoes the damage: ×2, ×3, ×4. The conversation line tells the files and lines changed, the commit, push or PR, the subagents and, at the end, the agent's last sentence.
 * **Tells you when tests pass or break, without leaving it to luck.** Running the tests (`npm test`, `pytest`, `go test`, `cargo test`, `dotnet test`, `mvn`, `gradle` and dozens more) becomes a リーチ. Green tests can hit the 4:11 jackpot; red tests are a ハズレ. The real result always stays on the line (**✓ 12**, **✗ 1/12**) with the name of the test that broke, and green tests that lose the draw say **"Miss, but the tests passed"**. When a pipe hides the result (`npm test | tail`), the machine reads the text; when nobody can tell, it says so.
 * **Shows builds, linters and type checks.** `npm run build`, `tsc`, `eslint`, `cargo clippy`, `go vet` and the like leave **build ✓**, **lint ✗** or **tsc ✓** on the line.
-* **Tells you at once that the agent needs you, and why.** Permission, question, plan ready, usage limit, error and Esc are different things on screen. The **あなたの番** bar shows what the agent wants to do, stays above even the jackpot and only goes when you answer. A system notification and an end-of-turn notice are there too if you want them.
+* **Tells you at once that the agent needs you, and why.** Permission, question, plan ready, usage limit, error and Esc are different things on screen. The **あなたの番** bar shows what the agent wants to do, stays above even the jackpot and only goes when you answer (approve a long command in the terminal itself and it goes when that command ends: Claude Code does not say so sooner). A system notification and an end-of-turn notice are there too if you want them.
 * **Lets you act from there.** A click opens the conversation in the Claude app or brings its terminal window forward (Windows and macOS). If you switch on **Answer permissions on the machine**, it shows the whole request with **Allow** and **Deny**. Shortcuts: **Ctrl+Alt+Z** shows or hides it, **Ctrl+Alt+X** goes to whoever waits for you.
 * **Warns when an agent may be stuck.** A conversation working with no event for 5 minutes turns orange: **silent for N min: long command or stuck?** (with a system notification if the machine is discreet or hidden). After 15 minutes with nothing, the line stops saying it is working. Each line also shows how long its turn has run (⏱ 4m).
 * **Follows every conversation at once.** Each conversation in progress gets a line with its project, name, what it is doing and its last action. Whoever waits for you comes first. The list grows and shrinks by itself.

@@ -87,7 +87,8 @@ const SUMMARY_LINE = new RegExp(String.raw`^[\s=>│|✓✔✗✖×●•-]*(?:(
 // line (jest, go, pytest, unittest).
 const TEST_FAILED = [
   /^\s*Test suite failed to run/m,
-  /^\s*(--- )?FAIL(ED)?\b/m,
+  /^\s*(--- )?FAIL(ED)?\b(?!\s+to\b)/m,
+  /^\s*Errors\s+[1-9]\d* errors?\s*$/m, // vitest: thrown outside any test
   /^\s*Failed!\s/m,
   /\bBUILD FAIL(URE|ED)\b/,
   /^npm (ERR!|error)/m,
@@ -119,6 +120,7 @@ function judgeTestOutput(raw, exitOk = false) {
 }
 
 const CHECK_FAILED = [
+  /^\s*(?:Error occurred prerendering page|Export encountered (?:an )?errors?)\b/m, // next, after "Compiled successfully"
   /^\s*ERROR\s+run failed\b/m, // turbo
   /^\s*Failed:\s+\S+#\S+/m,
   /\berror TS\d+:/,

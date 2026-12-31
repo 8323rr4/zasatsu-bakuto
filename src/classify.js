@@ -102,6 +102,45 @@ function cutShort(payload, text) {
   return /^(?:\[Request interrupted|The user doesn't want|Command timed out|.*\bcommand timed out after\b)/im.test(text.slice(0, 2000)) || /\nCommand timed out after /.test(text);
 }
 
+// Which step of `a && b && c` broke, or -1 when nothing says so. A chain
+// stops at the first failure, so whatever started last is to blame.
+const SIGNS = {
+  types: /\bTS\d{4,}\b/,
+  lint: /✖ \d+ problems?|^\s*\d+:\d+\s+error\s/m,
+  build: /\berror during build\b|\bBuild failed\b|\bFailed to compile\b/i,
+};
+function brokenStep(run, text) {
+  const { steps } = run;
+  if (steps.length < 2) return 0;
+  const started = (s) => new RegExp(`^> \\S+(?:@\\S+)? ${s.script.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'm').test(text);
+  let from = 0;
+  let to = steps.length;
+  const scripts = steps.map((s, i) => (s.script ? i : -1)).filter((i) => i >= 0);
+  if (scripts.length && started(steps[scripts[0]])) {
+    for (const i of scripts) {
+      if (started(steps[i])) from = i;
+      else {
+        to = i;
+        break;
+      }
+    }
+  }
+  const tests = testSummary(text);
+  // Tests that ran and passed are not to blame.
+  const greenTests = steps.findIndex((s) => s.kind === 'test');
+  if (greenTests >= from && tests && tests.passed > 0 && !tests.failed && judgeTestOutput(withoutTheRest(text)) === true) from = Math.max(from, greenTests + 1);
+  const left = steps.map((s, i) => i).filter((i) => i >= from && i < to && !/^(?:cd|echo|export|set|pushd|Set-Location)\b/i.test(steps[i].command));
+  if (left.length === 1) return left[0];
+  const only = (test) => {
+    const found = left.filter((i) => test(steps[i]));
+    return found.length === 1 ? found[0] : -1;
+  };
+  if (tests && tests.failed) return only((s) => s.kind === 'test');
+  if (/^error: failed to push|^\s*! \[(?:remote )?rejected\]/m.test(text)) return only((s) => /^git\s.*\bpush\b/.test(s.command));
+  for (const [kind, sign] of Object.entries(SIGNS)) if (sign.test(text)) return only((s) => s.kind === kind);
+  return -1;
+}
+
 function shellResult(base, payload, failed) {
   const input = payload.tool_input || {};
   const run = readCommand(input.command);
@@ -112,8 +151,20 @@ function shellResult(base, payload, failed) {
   if (input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
 
   const text = responseText(failed ? payload.error || response : response);
-  if (!run) return failed ? { ...plainSignal, failure: firstError(text) } : { ...plainSignal, milestone: milestone(String(input.command || ''), text) };
+  const made = failed ? null : milestone(String(input.command || ''), text);
+  if (!run) return failed ? { ...plainSignal, failure: firstError(text) } : { ...plainSignal, milestone: made };
   const cut = cutShort(payload, text) || Boolean(response && response.interrupted);
+  const { steps, at } = run;
+  const told = (s) => ({ key: s.kind, scope: s.scope });
+  // What this says is fine and what it says is broken. `keys` are all the
+  // kinds of check on the line.
+  const about = (passed, broken, before) => ({
+    keys: steps.filter((s) => s.kind).map((s) => s.kind),
+    greens: cut ? [] : steps.slice(0, before).filter((s) => s.kind).map(told),
+    red: !cut && broken && broken.kind ? told(broken) : null,
+  });
+  const where = failed && !cut && steps.length > 1 ? brokenStep(run, text) : -1;
+
   if (run.kind === 'test') {
     const summary = testSummary(text);
     let passed = judgeTestOutput(text, !failed && !run.masked);
@@ -122,23 +173,32 @@ function shellResult(base, payload, failed) {
     // before them in the chain (`npm run build && npm test`) may have failed.
     else if (failed && passed !== false) passed = false;
     if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
+    if (where >= 0) passed = where === at ? false : where > at ? true : null;
     if (cut) passed = null;
-    return { ...base, kind: 'test-end', key: 'test', scope: run.scope, passed, summary, cut, detail, failure: passed === false ? firstFailedTest(text) || firstError(text) : null };
+    // `npm test && npm run build`: green tests, and a build that broke.
+    const other = where >= 0 && where !== at ? steps[where] : null;
+    const check = other && other.kind ? { type: other.kind, passed: false } : null;
+    const failure = passed === false ? firstFailedTest(text) || firstError(text) : other ? firstError(text) : null;
+    const done = !failed && passed === true && !run.masked ? steps.length : where >= 0 ? where : passed === true ? at + 1 : 0;
+    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail, failure, ...(check && { check }), milestone: made, ...about(passed, passed === false ? steps[at] : other, done) };
   }
+
   let type = run.kind;
   let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
-  if (failed && run.next.length) {
-    // `npm run lint && npm run build`: the step that broke is the last one
-    // that started, and npm names each as it starts. Without names, nobody knows.
-    const started = [run, ...run.next].filter((c) => c.name && new RegExp(`^> .*(?:^|\\s)${c.name.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'm').test(text)).pop();
-    if (started) type = started.kind;
-    else passed = null;
-  } else if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) {
+  let broken = steps[at];
+  if (failed && where >= 0) {
+    broken = steps[where];
+    // Something else broke after it (`npm run build && git push`).
+    if (broken.kind) type = broken.kind;
+    else passed = where > at ? true : null;
+  } else if (failed && steps.slice(at + 1).some((s) => s.kind)) passed = null; // nobody knows which
+  else if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) {
     // `npm run build && deploy`: only the output says which of the two broke.
     passed = judgeCheckOutput(withoutTheRest(text), 'build');
   }
   if (cut) passed = null;
-  return { ...plainSignal, key: type, check: { type, passed }, failure: passed === false ? firstError(text) : null, milestone: failed ? null : milestone(String(input.command || ''), text) };
+  const done = !failed && passed === true ? (run.masked ? 1 : steps.length) : where >= 0 ? where : passed === true ? at + 1 : 0;
+  return { ...plainSignal, cut, check: { type, passed }, failure: passed === false ? firstError(text) : null, milestone: made, ...about(passed, passed === false ? broken : null, done) };
 }
 
 function notification(base, payload) {

@@ -37,6 +37,7 @@
     testFailed: ['テスト失敗', { en: 'Last tests failed', pt: 'Últimos testes falharam' }],
     checkPassed: ['ビルド成功', { en: 'Last build / lint / type check passed', pt: 'Último build / lint / checagem de tipos passou' }],
     checkFailed: ['ビルド失敗', { en: 'Last build / lint / type check failed', pt: 'Último build / lint / checagem de tipos falhou' }],
+    checkUnknownMiss: ['ハズレ… 検査結果不明', { en: 'Miss: nobody can tell the result', pt: 'Errou: não dá para saber o resultado' }],
     checkUnknown: ['検査結果不明', { en: 'Last build / lint / type check: result unknown', pt: 'Último build / lint / checagem de tipos: resultado desconhecido' }],
     workTip: ['変更', { en: 'Files, and lines added and removed this turn', pt: 'Arquivos, e linhas a mais e a menos neste turno' }],
     milestoneTip: ['記録', { en: 'Last commit, push or pull request', pt: 'Último commit, push ou pull request' }],

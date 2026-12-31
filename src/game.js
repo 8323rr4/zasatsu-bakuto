@@ -362,6 +362,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   const hurtBy = (signal) => Boolean(signal.key) && damage.has(wound(signal));
   function hurt(signal) {
     if (signal.key) damage.add(wound(signal));
+    if (signal.red) damage.add(wound({ session: signal.session, key: signal.red.key })); // `lint && build`: also the step that broke
   }
 
   // The riichi of tests or checks that had to wait for another one.
@@ -401,6 +402,8 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     const signal = over ? { ...raw, kind: 'turn-end' } : raw;
     last = { label: signal.label, session: signal.session };
     const out = [];
+    // Works again: nothing left to undo.
+    for (const { key } of signal.greens || []) damage.delete(wound({ session: signal.session, key }));
     const working = ['turn-start', 'tool-start', 'tool-done', 'tool-fail', 'test-start', 'test-end', 'check-start'].includes(signal.kind);
     if (working) turnActive = true;
     if (working && domain === 'closed') out.push(expand());
@@ -456,7 +459,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
         const check = riichi && riichi.kind === 'check' && signal.check;
         if (check) {
           hurt(signal);
-          out.push(miss(signal.check.passed === false ? 'check-red' : 'cut', signal.detail, null), ...next());
+          out.push(miss(signal.check.passed === false ? 'check-red' : signal.cut ? 'cut' : 'unknown', signal.detail, null), ...next());
           break;
         }
         hurt(signal);

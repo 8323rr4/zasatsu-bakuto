@@ -107,7 +107,9 @@ function createDomainServer({
     onDisk.set(file, text);
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, `${text}\n`);
+      // Whole or not at all: a file cut in half would read as empty totals.
+      fs.writeFileSync(`${file}.tmp`, `${text}\n`);
+      fs.renameSync(`${file}.tmp`, file);
     } catch (err) {
       log(`could not save ${path.basename(file)}: ${err.message}`);
     }

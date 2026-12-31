@@ -9,7 +9,7 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 // What often comes before the tool: VAR=1, sudo, time, timeout 60, npx,
 // pnpm exec, uv run, & (PowerShell), ./ and .\
 const PREFIXES = [
-  /^\w+=(?:""|\S*)\s+/,
+  /^\w+=(?:"[^"]*"|\S*)\s+/,
   /^\$env:\w+\s*=\s*\S+\s*/i,
   /^&\s+/,
   /^(?:sudo|time|nice|env|command|exec|nohup)\s+/i,
@@ -38,18 +38,20 @@ function bare(command) {
 }
 
 // `git commit -m "make npm test pass"` runs no tests: quoted text goes away.
-// Each command keeps the operator that follows it.
-function commandsIn(line) {
+// Each command keeps the operator that follows it. With `quotes`, an empty
+// list, what was quoted goes there and "§0" stays in its place.
+function commandsIn(line, quotes = null) {
+  const hide = (m) => (quotes ? `"§${quotes.push(m.slice(1, -1)) - 1}"` : '""');
   const text = String(line)
     .replace(/\\\r?\n/g, ' ')
     .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2\b/g, '') // here-documents are text, not commands
     .replace(/@"[\s\S]*?\n"@|@'[\s\S]*?\n'@/g, '""')
     // "C:\\Program Files\\nodejs\\npm.cmd" test: a quoted path at the start is the tool
     .replace(/(^|[;&|\n])(\s*)(["'])[^"'\n]*[\\/]([\w.-]+)\3/g, '$1$2$4')
-    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')
+    .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, hide)
     .replace(/\d?>&\d|&>\S*|\d?>>?\s*\S+/g, ' ');
   const out = [];
-  for (const m of text.matchAll(/([^;&|\n]*)(&&|\|\||;|\||&(?!\s*(?:""|\S*[\\/]))|\n|$|&)/g)) {
+  for (const m of text.matchAll(/([^;&|\n]*)(&&|\|\||;|\||&(?!\s*(?:"[^"]*"|\S*[\\/]))|\n|$|&)/g)) {
     const command = bare(m[1]);
     if (command) out.push({ command, then: m[2].trim() || (m[2] ? ';' : '') });
     else if (out.length && m[2] && m[2] !== '&') out[out.length - 1].then ||= m[2].trim();
@@ -64,7 +66,7 @@ const script = (names) => String.raw`(?:npm|pnpm|yarn|bun)\s+(?:(?:-\S+|--(?:pre
 
 const TEST = anchored([
   script('test|tests|t|e2e|spec'),
-  String.raw`(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run|bun\s+test|deno\s+test)\b`,
+  String.raw`(?:jest|vitest(?:\s+(?:run|watch|related))?|mocha|ava|tap|playwright\s+test|cypress\s+run|bun\s+test|deno\s+test)\b`,
   String.raw`(?:turbo|nx|lerna|moon)\s+(?:run\s+|run-many\s+.*)?(?:-t\s+)?test\b`,
   String.raw`(?:pytest|tox|nox|rspec|phpunit|pest|ctest|flutter\s+test|swift\s+test|zig\s+build\s+test|mix\s+test)\b`,
   String.raw`(?:py|python3?)\s+(?:-m\s+(?:pytest|unittest)|\S*manage\.py\s+test)\b`,
@@ -112,8 +114,44 @@ function kindOf(command) {
   return null;
 }
 
+// Which part of the tests or the code a command is about: folders, files and
+// names, or an empty list for all of it. "npm run test:unit" is about "unit".
+const NAMING = /^(?:-t|-k|-m|-g|-run|--run|--grep|--filter|--tests|--project|-p|--test-name-pattern|--testNamePattern|--testPathPattern)$/;
+const VALUED = /^(?:--reporter|--config|-c|--format|-f|--timeout|--output-?file|-o|--max-?workers|--max-warnings|-n|--mode|--shard|--retries|--testTimeout|--cache-location)$/i;
+function targetsOf(command, kind, quotes) {
+  const re = kind === 'test' ? TEST : CHECKS.find(([k]) => k === kind)[1];
+  const tool = command.match(re)[0];
+  const words = [];
+  const part = tool.match(/(?:^|\s)[\w-]+:([\w:-]+)$/) || tool.match(/\s(e2e)$/);
+  if (part) words.push(part[1]);
+  for (const m of tool.matchAll(/(?:--(?:prefix|filter|workspace|cwd|dir)(?:=|\s+)|\s-[wCF]\s+|\bworkspace\s+)(\S+)/g)) words.push(m[1]);
+  const rest = command.slice(tool.length).split(/\s+/).filter(Boolean);
+  for (let i = 0; i < rest.length; i++) {
+    const [flag, value] = rest[i].split(/=(.*)/s);
+    if (NAMING.test(flag)) words.push(value || rest[++i] || '');
+    else if (VALUED.test(flag) && value === undefined) i += 1;
+    else if (!/^-/.test(rest[i]) && !/^\d+$/.test(rest[i])) words.push(rest[i]);
+  }
+  return words
+    .map((w) => w.replace(/"?§(\d+)"?/g, (_, n) => quotes[n]).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/(?:\.\.\.)?$/, ''))
+    .filter((w) => w && !/^\.+$/.test(w));
+}
+
+// Does a run about `green` say something about everything `red` was about?
+function covers(green, red) {
+  const a = green || { dir: null, targets: [] };
+  const b = red || { dir: null, targets: [] };
+  if (a.dir && b.dir && a.dir !== b.dir) return false;
+  if (!a.targets.length) return true;
+  return b.targets.length > 0 && b.targets.every((r) => a.targets.some((g) => r === g || r.startsWith(`${g}/`) || r.startsWith(`${g}::`)));
+}
+
 // What a command line runs, or null when it runs none of the above:
 //   kind    test | types | lint | build (tests win over the rest)
+//   scope   what it is about: { dir, targets }
+//   steps   every command of the line, when && joins them all: a failure
+//           stops there, so all before it went well
+//   at      which of them this is about
 //   masked  the exit code of the line is not the exit code of that command:
 //           `npm test | tail`, `npm run build || true`, `tsc; echo done`
 //   chained something before it in an && chain can fail first
@@ -121,7 +159,8 @@ function kindOf(command) {
 //   filtered only some lines of its output are shown: `tsc | grep src/foo.ts`
 function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
-  const commands = commandsIn(line);
+  const quotes = [];
+  const commands = commandsIn(line, quotes);
   const kinds = commands.map(({ command }) => kindOf(command));
   let at = kinds.indexOf('test');
   if (at < 0) at = kinds.findIndex(Boolean);
@@ -140,17 +179,25 @@ function readCommand(line) {
   const followed = after.length > 0 && commands[at].then === '&&';
   // Looking for the errors themselves is no filter: none shown, none there.
   const filtered = commands[at].then === '|' && after.some((c) => /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(c.command)) && !/\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
-  // The checks chained after it: `npm run lint && npm run build`.
-  const next = after.map((c, i) => ({ kind: kinds[at + 1 + i], name: c.command.split(/\s+/).filter((w) => !/^(?:-.*|run|npm|pnpm|yarn|bun)$/.test(w))[0] || '' })).filter((c) => c.kind && c.kind !== 'test');
-  const name = commands[at].command.split(/\s+/).filter((w) => !/^(?:-.*|run|npm|pnpm|yarn|bun)$/.test(w))[0] || '';
-  // Only some of the tests: a file, a name, a filter. Null for all of them.
-  const scope = kinds[at] === 'test' && /[\w-]+\.(?:test|spec)\b|\.(?:py|rb|php|[cm]?[jt]sx?|go|rs|java|cs)\b|::|\s-(?:t|k|m|run|g)\s|--(?:grep|filter|test-name-pattern|testNamePattern)\b/.test(commandsRaw(line, at)) ? commandsRaw(line, at) : null;
-  return { kind: kinds[at], name, next, scope, masked, followed, filtered, chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)) };
-}
-
-// The command as written, quotes and all, close enough to compare two runs.
-function commandsRaw(line, at) {
-  return (String(line).split(/&&|\|\||[;|\n]/).filter((c) => c.trim())[at] || String(line)).trim().replace(/\s+/g, ' ').slice(0, 300);
+  let dir = null;
+  const read = commands.map(({ command }, i) => {
+    const cd = command.match(/^(?:cd|pushd|Set-Location)\s+(\S+)/i);
+    if (cd) dir = cd[1].replace(/"?§(\d+)"?/g, (_, n) => quotes[n]).replace(/[\\/]+$/, '');
+    // npm names each script as it starts it: "> shop@1.0.0 lint".
+    const script = /^(?:npm|pnpm)\s/.test(command) ? command.split(/\s+/).slice(1).filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null : null;
+    return { command, kind: kinds[i], script: kinds[i] ? script : null, scope: kinds[i] ? { dir, targets: targetsOf(command, kinds[i], quotes) } : null };
+  });
+  const joined = commands.every((c, i) => c.then === '&&' || i === commands.length - 1) && !masked;
+  return {
+    kind: kinds[at],
+    scope: read[at].scope,
+    steps: joined ? read : [read[at]],
+    at: joined ? at : 0,
+    masked,
+    followed,
+    filtered,
+    chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)),
+  };
 }
 
 const isTestCommand = (line) => readCommand(line)?.kind === 'test';
@@ -160,4 +207,4 @@ function checkKind(line) {
   return found && found.kind !== 'test' ? found.kind : null;
 }
 
-module.exports = { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind };
+module.exports = { SHELL_TOOLS, commandsIn, readCommand, covers, isTestCommand, checkKind };

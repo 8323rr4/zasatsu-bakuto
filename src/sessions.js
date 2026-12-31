@@ -1,5 +1,7 @@
 'use strict';
 
+const { covers } = require('./commands');
+
 // The conversations playing the machine. There is one machine for all of
 // them (see machine.js); this keeps what the overlay's conversation lines
 // show: a stable colour, the project and title, what each one is doing,
@@ -175,8 +177,8 @@ function createSessions({ now = Date.now } = {}) {
     if (signal.milestone) s.milestone = signal.milestone;
     // Broken tests and builds stay in sight until they pass; any other error
     // goes away as soon as the agent moves on.
-    if (signal.failure) s.failure = { key: signal.key, scope: signal.scope || null, text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
-    else if (s.failure && (s.failure.key === signal.key ? ['tool-done', 'test-end'].includes(signal.kind) && (!signal.scope || signal.scope === s.failure.scope) : !s.failure.stays && TOOL_KINDS.has(signal.kind))) s.failure = null;
+    if (signal.failure) s.failure = { ...(signal.red || { key: signal.key, scope: null }), text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
+    else if (s.failure && (s.failure.stays ? mended(s.failure, signal) : TOOL_KINDS.has(signal.kind))) s.failure = null;
     if (signal.kind === 'turn-end') s.said = signal.said || null;
     if (signal.kind === 'agent-start') (s.agents ||= new Set()).add(signal.agent);
     if (signal.kind === 'agent-stop' && s.agents) s.agents.delete(signal.agent);
@@ -241,6 +243,15 @@ function createSessions({ now = Date.now } = {}) {
     list: () => [...map.values()].sort((a, b) => b.lastAt - a.lastAt || b.seq - a.seq).map(summary).sort(order),
     summary,
   };
+}
+
+// Green now, or run again with a result nobody can read: either way what the
+// line says is old news. Another file going green says nothing about it.
+function mended(failure, signal) {
+  const same = (scope) => covers(scope, failure.scope) || !failure.scope || (!failure.scope.targets.length && !(scope && scope.dir && failure.scope.dir && scope.dir !== failure.scope.dir));
+  if ((signal.greens || []).some((g) => g.key === failure.key && same(g.scope))) return true;
+  const unknown = signal.kind === 'test-end' ? signal.passed == null && failure.key === 'test' : Boolean(signal.check) && signal.check.passed == null && signal.check.type === failure.key;
+  return unknown && !signal.cut;
 }
 
 module.exports = { createSessions, colorFor, ACTIVE_MS, SILENT_MS, WAIT_CAP_MS, CONFIRM_MS, TURN_OVER };

@@ -5,6 +5,8 @@
 // curiosities. Nothing here pays for using more, and nothing is lost by
 // resting: every count only goes up. Kept in feats.json, on this computer.
 
+const { covers } = require('./commands');
+
 const FEATS = [
   { id: 'green1', count: 'greens', target: 1 },
   { id: 'fix1', count: 'fixes', target: 1 },
@@ -50,24 +52,24 @@ function createFeats({ now = Date.now, dayKey, saved = null } = {}) {
 
   // What was broken in this conversation and now passes: the same tests or
   // check, or a run of all the tests, which covers any part of them.
-  function fixed(signal, passed) {
-    const about = `${signal.session}|${signal.key || signal.kind}`;
-    const id = `${about}|${signal.scope || ''}`;
-    if (passed === false) {
-      if (broken.size >= MAX_BROKEN) broken.delete(broken.keys().next().value);
-      broken.set(id, true);
-      return false;
+  function mend(signal) {
+    const mine = [...broken].filter(([, b]) => b.session === signal.session);
+    const kinds = new Set();
+    for (const { key, scope } of signal.greens || []) {
+      for (const [id, b] of mine) if (b.key === key && covers(scope, b.scope) && broken.delete(id)) kinds.add(key);
     }
-    if (passed !== true) return false;
-    const mended = signal.scope ? [id] : [...broken.keys()].filter((k) => k.startsWith(`${about}|`));
-    return mended.filter((k) => broken.delete(k)).length > 0;
+    if (signal.red) {
+      if (broken.size >= MAX_BROKEN) broken.delete(broken.keys().next().value);
+      broken.set(JSON.stringify([signal.session, signal.red]), { session: signal.session, ...signal.red });
+    }
+    return kinds;
   }
 
   // Returns { fixed, unlocked: [ids] }.
   function note(signal, events = []) {
-    let repaired = false;
+    const mended = mend(signal);
+    const repaired = mended.size > 0;
     if (signal.kind === 'test-end') {
-      repaired = fixed(signal, signal.passed);
       if (signal.passed === true) {
         counts.greens += 1;
         green.add(signal.session);
@@ -78,11 +80,7 @@ function createFeats({ now = Date.now, dayKey, saved = null } = {}) {
         }
       } else green.delete(signal.session);
     }
-    if (signal.check) {
-      const checked = fixed(signal, signal.check.passed);
-      if (checked) counts.checkFixes += 1;
-      repaired = repaired || checked;
-    }
+    if ([...mended].some((kind) => kind !== 'test')) counts.checkFixes += 1;
     if (repaired) counts.fixes += 1;
     if (signal.kind === 'tool-done' && EDITS.has(signal.tool)) green.delete(signal.session);
     if (signal.milestone && signal.milestone.commit && green.has(signal.session)) counts.greenCommits += 1;

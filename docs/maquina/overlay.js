@@ -1581,7 +1581,7 @@
       await resolveRiichi(e, false);
       sound.miss();
       // Green tests that lose the draw must never read as red tests.
-      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp', cut: e.riichiKind === 'check' ? 'timeUp' : 'testsCut', lottery: 'missLottery', 'check-red': 'checkRed', 'check-green': 'checkGreenMiss' }[e.reason] || 'miss';
+      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: e.riichiKind === 'check' ? 'checkUnknownMiss' : 'testsUnknown', expired: 'timeUp', cut: e.riichiKind === 'check' ? 'timeUp' : 'testsCut', lottery: 'missLottery', 'check-red': 'checkRed', 'check-green': 'checkGreenMiss' }[e.reason] || 'miss';
       setCabinet('miss', reason);
       await sleep(e.reason === 'lottery' ? 900 : 1600);
       setScene('stage');

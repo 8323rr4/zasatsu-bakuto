@@ -275,7 +275,15 @@ test('in a chain of checks, the one that broke gets the blame', () => {
   assert.deepEqual(both.check, { type: 'build', passed: false });
   const first = broke('npm run lint && npm run build', 'Exit code 1\n\n> shop@1.0.0 lint\n> eslint .\n\n✖ 1 problem (1 error, 0 warnings)');
   assert.deepEqual(first.check, { type: 'lint', passed: false });
-  assert.equal(broke('npx eslint . && npx tsc', 'Exit code 2\nsrc/a.ts(1,1): error TS1005').check.passed, null, 'nobody says which');
+  assert.equal(broke('npx eslint . && npx webpack', 'Exit code 2\nOops').check.passed, null, 'nobody says which');
+  assert.deepEqual(broke('npx eslint . && npx tsc', 'Exit code 2\nsrc/a.ts(1,1): error TS1005: x').check, { type: 'types', passed: false });
+  assert.deepEqual(broke('npm run lint && npx tsc --noEmit', 'Exit code 2\n\n> shop@1.0.0 lint\n> eslint .\n\nsrc/a.ts(1,1): error TS1005: x').check, { type: 'types', passed: false });
+  const pushed = broke('go test ./... && git push', 'Exit code 1\nok  \tshop\t0.2s\nTo github.com:a/b.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs');
+  assert.equal(pushed.passed, true, 'the push was rejected, the tests passed');
+  const built = broke('npm test && npm run build', 'Exit code 1\n\n> shop@1.0.0 test\n> jest\n\nTests:       12 passed, 12 total\n\n> shop@1.0.0 build\n> vite build\n\nerror during build:\nCould not resolve "./x"');
+  assert.deepEqual([built.passed, built.check, built.failure], [true, { type: 'build', passed: false }, 'error during build:']);
+  const lint = broke('npm run lint && npm test', 'Exit code 1\n\n> shop@1.0.0 lint\n> eslint .\n\n✖ 1 problem (1 error, 0 warnings)');
+  assert.deepEqual([lint.passed, lint.check], [null, { type: 'lint', passed: false }], 'the tests never ran');
 });
 
 test('questions stay while a subagent works; an answer given on the machine shows at once', () => {
@@ -305,4 +313,40 @@ test('commit and push in one go is a commit too; another test file going green f
   assert.equal(feats.note(ran('npx vitest run a.test.js', ' Tests  1 passed (1)')).fixed, true);
   feats.note(broke('npx vitest run a.test.js', 'Exit code 1\n Tests  1 failed (1)'));
   assert.equal(feats.note(ran('npx vitest run', ' Tests  9 passed (9)')).fixed, true, 'all of them covers that one');
+});
+
+test('what broke leaves the line once it works again, however it was typed', () => {
+  const pairs = [
+    ['npm run lint && npm run build', 'Exit code 1\n\n> shop@1.0.0 lint\n> eslint .\n\n> shop@1.0.0 build\n> vite build\n\nerror during build:\nx', 'npm run lint && npm run build', 'built in 1.2s', true],
+    ['npx jest a.test.js', 'Exit code 1\n● soma › um\nTests: 1 failed, 1 total', 'npx jest a.test.js 2>&1 | tail -20', 'Tests:       4 passed, 4 total', true],
+    ['npx jest a.test.js', 'Exit code 1\n● soma › um\nTests: 1 failed, 1 total', 'npx jest --verbose ./a.test.js b.test.js', 'Tests:       4 passed, 4 total', true],
+    ['npx jest auth', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', 'npx jest cart', 'Tests:       4 passed, 4 total', false],
+    ['npm run test:unit', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', 'npm run test:e2e', '3 passed', false],
+    ['npm run test:unit', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', 'npm test', '3 passed', true],
+    ['pytest tests/a', 'Exit code 1\nFAILED tests/a/test_x.py::test_y - x\n1 failed in 0.1s', 'pytest tests/b', '3 passed in 0.1s', false],
+    ['pytest tests/a/test_x.py', 'Exit code 1\nFAILED tests/a/test_x.py::test_y - x\n1 failed in 0.1s', 'pytest tests/', '3 passed in 0.1s', true],
+    ['npx eslint src/a.js', 'Exit code 1\n  1:1  error  no x', 'npx eslint src/b.js', '', false],
+    ['cd web && npm run build', 'Exit code 1\nerror during build:\nx', 'cd api && npm run build', '', false],
+    ['npm test -- -t "adds an item"', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', "npm test -- -t 'adds an item'", '1 passed', true],
+  ];
+  for (const [red, redText, green, greenText, over] of pairs) {
+    const sessions = createSessions();
+    const feats = require('../src/feats').createFeats({ dayKey: () => 'd' });
+    const first = broke(red, redText);
+    const second = ran(green, greenText);
+    sessions.note(first);
+    feats.note(first);
+    assert.ok(sessions.list()[0].failure, red);
+    sessions.note(second);
+    assert.equal(sessions.list()[0].failure === null, over, `${red} -> ${green}`);
+    assert.equal(feats.note(second).fixed, over, `${red} -> ${green}`);
+  }
+});
+
+test('tests and a commit on one line count as both; a page that did not build is no build', () => {
+  const s = ran('npm test && git commit -am "x"', 'Tests: 3 passed, 3 total\n[main 1234567] x\n 1 file changed');
+  assert.deepEqual([s.passed, s.milestone.commit], [true, true]);
+  assert.equal(ran('npm run build 2>&1 | tail -30', ' ✓ Compiled successfully\nError occurred prerendering page "/x"\nExport encountered an error on /x/page').check.passed, false);
+  assert.equal(ran('npx vitest run | tail', ' Tests  4 passed (4)\n     Errors  1 error').passed, false);
+  assert.equal(ran('npx vitest run | tail', 'FAILED to connect, retrying\n Tests  12 passed (12)').passed, true);
 });

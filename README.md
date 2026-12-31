@@ -31,7 +31,7 @@ O Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) é uma pequena máquina de 
     <td align="center" width="20%"><h3>4:11</h3><sub>de rodada quando os testes verdes dão o 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>executores de teste reconhecidos, no Bash e no PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>eventos do agente saindo do seu PC: tudo em 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>135</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
+    <td align="center" width="20%"><h3>137</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
   </tr>
 </table>
 
@@ -42,7 +42,7 @@ O Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) é uma pequena máquina de 
 * **Mostra o que o agente está fazendo, sem você olhar o terminal.** Editar arquivo fecha as portas de シャッター, ler ou rodar comando lança uma bola de reserva, falhar é um golpe e refazer o que falhou desfaz o dano: ×2, ×3, ×4. A linha da conversa diz os arquivos e linhas mudados, o commit, o push ou o PR, os subagentes e, no fim, a última frase do agente.
 * **Avisa quando os testes passam ou quebram, sem depender da sorte.** Rodar os testes (`npm test`, `pytest`, `go test`, `cargo test`, `dotnet test`, `mvn`, `gradle` e dezenas de outros) vira リーチ. Teste verde pode dar o jackpot de 4:11; teste vermelho é ハズレ. O resultado real fica sempre na linha (**✓ 12**, **✗ 1/12**) com o nome do teste que quebrou, e um verde que perde o sorteio diz **"Errou, mas os testes passaram"**. Quando um pipe esconde o resultado (`npm test | tail`), a máquina lê o texto; se não der para saber, diz que não sabe.
 * **Mostra build, lint e checagem de tipos.** `npm run build`, `tsc`, `eslint`, `cargo clippy`, `go vet` e parecidos deixam **build ✓**, **lint ✗** ou **tsc ✓** na linha.
-* **Diz na hora que o agente precisa de você, e por quê.** Permissão, pergunta, plano pronto, limite de uso, erro e Esc são coisas diferentes na tela. A faixa **あなたの番** mostra o que o agente quer fazer, fica por cima até do jackpot e só some quando você responde. Dá para receber também uma notificação do sistema e um aviso de fim de turno.
+* **Diz na hora que o agente precisa de você, e por quê.** Permissão, pergunta, plano pronto, limite de uso, erro e Esc são coisas diferentes na tela. A faixa **あなたの番** mostra o que o agente quer fazer, fica por cima até do jackpot e só some quando você responde (se você aprovar um comando longo no próprio terminal, ela some quando ele termina: o Claude Code não avisa antes). Dá para receber também uma notificação do sistema e um aviso de fim de turno.
 * **Deixa você agir dali mesmo.** Um clique abre a conversa no app do Claude ou traz a janela do terminal para a frente (Windows e macOS). Se você ligar **Responder permissões na máquina**, ela mostra o pedido inteiro com **Permitir** e **Negar**. Atalhos: **Ctrl+Alt+Z** mostra ou esconde, **Ctrl+Alt+X** vai para quem espera você.
 * **Avisa quando um agente pode ter travado.** Conversa trabalhando sem nenhum evento há 5 minutos fica laranja: **sem sinal há N min: comando longo ou travado?** (com notificação do sistema se a máquina estiver discreta ou escondida). Depois de 15 minutos sem nada, a linha para de dizer que está trabalhando. Cada linha mostra também há quanto tempo o turno está rodando (⏱ 4m).
 * **Acompanha todas as conversas ao mesmo tempo.** Cada conversa em andamento ganha uma linha com o projeto, o nome, o que está fazendo e a última ação. Quem espera você vem primeiro. A lista cresce e diminui sozinha.
