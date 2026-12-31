@@ -40,12 +40,16 @@ function bare(command) {
 // `git commit -m "make npm test pass"` runs no tests: quoted text goes away.
 // Each command keeps the operator that follows it. With `quotes`, an empty
 // list, what was quoted goes there and "§0" stays in its place.
+// PowerShell 5 has no &&: `npm run build; if ($?) { npm test }`
+const IF_OK = /;?\s*if\s*\(\s*(?:\$\?|\$LASTEXITCODE\s+-eq\s+0)\s*\)\s*\{([^{}]*)\}/gi;
 function commandsIn(line, quotes = null) {
+  for (let i = 0; i < 5 && String(line).search(IF_OK) >= 0; i++) line = String(line).replace(IF_OK, ' && $1'); // one inside another
   const hide = (m) => (quotes ? `"§${quotes.push(m.slice(1, -1)) - 1}"` : '""');
   const text = String(line)
-    // PowerShell 5 has no &&: `npm run build; if ($?) { npm test }`
-    .replace(/;?\s*if\s*\(\s*\$\?\s*\)\s*\{([^{}]*)\}/gi, ' && $1')
     .replace(/;?\s*if\s*\(\s*(?:\$LASTEXITCODE\s+-ne\s+0|-not\s+\$\?|!\s*\$\?)\s*\)\s*\{[^{}]*\b(?:exit|return|throw)\b[^{}]*\}\s*(?:;|\n|$)/gi, ' && ')
+    .replace(/\|\|\s*(?:exit|return)\b[^;&|\n]*(?:;|\n|$)/g, ' && ')
+    // Passing the exit code on changes nothing.
+    .replace(/;\s*exit\s+(?:\$LASTEXITCODE|\$\?)\s*;?\s*$/i, '')
     .replace(/\\\r?\n/g, ' ')
     .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2\b/g, '') // here-documents are text, not commands
     .replace(/@"[\s\S]*?\n"@|@'[\s\S]*?\n'@/g, '""')
@@ -192,56 +196,56 @@ function covers(green, red) {
   if (green.dir && red.dir && !samePlace(tidy(green.dir), tidy(red.dir))) return false;
   if (green.names.length && green.names.join('\n') !== red.names.join('\n')) return false;
   if (!green.files.length) return true;
-  const all = (files) => files.length > 0 && files.every((r) => green.files.some((g) => reaches(g, r)));
+  // `cd api && eslint src` is about api/src, not about any src.
+  const place = (g, r) => (green.dir && /^(?:\/|[a-z]:)/i.test(r) && !/^(?:\/|[a-z]:)/i.test(g) ? `${tidy(green.dir)}/${g}` : g);
+  const all = (files) => files.length > 0 && files.every((r) => green.files.some((g) => reaches(place(g, r), r)));
   return all(red.files) || all(red.seen || []);
 }
 
 // What a command line runs, or null when it runs none of the above:
 //   kind    test | types | lint | build (tests win over the rest)
-//   scope   what it is about, see scopeOf
-//   steps   the && chain it is part of: a failure stops there, so all
-//           before it went well
-//   at      which of them this is about
-//   masked  the exit code of the line is not the exit code of that chain:
-//           `npm test | tail`, `npm run build || true`, `tsc; echo done`
-//   filtered only some lines of its output are shown: `tsc | grep src/foo.ts`
+//   groups  its commands, one list per && chain: a failure stops a chain, and
+//           the exit code of the line is the one of the last chain. Each step:
+//             kind    as above, or null for any other command
+//             script  the npm script it runs, which npm names as it starts
+//             scope   what it is about, see scopeOf
+//             hidden  a pipe or || hides its exit code
+//             filtered only some lines of its output are shown: `tsc | grep x`
+const IDLE = /^(?:cd|echo|export|source|set|pushd|popd|Set-Location|Write-Output|Write-Host|true|:)(?:\s|$)/i; // no step of anything
 function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
   const quotes = [];
   const commands = commandsIn(line, quotes);
+  const kinds = commands.map(({ command }) => kindOf(command));
+  const kind = kinds.includes('test') ? 'test' : kinds.find(Boolean);
+  if (!kind) return null;
   // With `set -e` a line that fails stops the script, as && does.
   if (/\bset\s+-\w*e/.test(line)) for (const c of commands) if (c.then === ';') c.then = '&&';
-  const kinds = commands.map(({ command }) => kindOf(command));
-  let at = kinds.indexOf('test');
-  if (at < 0) at = kinds.findIndex(Boolean);
-  if (at < 0) return null;
-  const pipefail = /\bset\s+-\w*o\s+pipefail\b/.test(line);
-  let masked = false;
-  for (let i = at; i < commands.length - 1; i++) {
-    const { then } = commands[i];
-    if (then === '&&') continue;
-    if (then === '|' && pipefail) continue;
-    masked = true;
-  }
-  if (commands[commands.length - 1].then === '&') masked = true;
-  const after = commands.slice(at + 1);
+  const pipefail = /\bset\s+-\w*o\s+pipefail\b|\bexit\s+\$LASTEXITCODE\b/i.test(line);
   // Looking for the errors themselves is no filter: none shown, none there.
-  const filtered = commands[at].then === '|' && after.some((c) => /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(c.command)) && !/\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
+  const forErrors = /\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
+  const groups = [[]];
   let dir = null;
-  const read = commands.map(({ command }, i) => {
+  let piped = false; // the rest of a pipe only shows what came before
+  commands.forEach(({ command, then }, i) => {
     const cd = command.match(/^(?:cd|pushd|Set-Location)\s+(\S+)/i);
     if (cd) dir = cd[1].replace(/"?§(\d+)"?/g, (_, n) => quotes[n]).replace(/[\\/]+$/, '');
-    // npm names each script as it starts it: "> shop@1.0.0 lint".
-    const script = /^(?:npm|pnpm)\s/.test(command) ? command.split(/\s+/).slice(1).filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null : null;
-    return { command, kind: kinds[i], script: kinds[i] ? script : null, scope: kinds[i] ? scopeOf(command, kinds[i], quotes, dir) : null };
+    const group = groups[groups.length - 1];
+    if (piped && !kinds[i]) {
+      const source = group[group.length - 1];
+      if (source && !forErrors && /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(command)) source.filtered = true;
+      if (source && then === '||') source.hidden = true;
+    } else if (!IDLE.test(command)) {
+      const script = kinds[i] && /^(?:npm|pnpm)\s/.test(command) ? command.split(/\s+/).slice(1).filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null : null;
+      group.push({ command, kind: kinds[i], script, scope: kinds[i] ? scopeOf(command, kinds[i], quotes, dir) : null, hidden: then === '||' || then === '&' || (then === '|' && !pipefail), filtered: false });
+    } else if (then !== '&&' && i > 0 && commands[i - 1].then === '||' && groups.length > 1) groups.pop(); // `|| true`
+    piped = then === '|';
+    if ((then === ';' || then === '||' || then === '&') && i < commands.length - 1) groups.push([]);
   });
-  // The && chain it is part of. Changing folders or printing is no step.
-  let first = at;
-  let end = at;
-  while (first > 0 && commands[first - 1].then === '&&') first -= 1;
-  while (end < commands.length - 1 && commands[end].then === '&&') end += 1;
-  const steps = read.slice(first, end + 1).filter((s) => !/^(?:cd|echo|export|source|set|pushd|Set-Location)\b/i.test(s.command));
-  return { kind: kinds[at], scope: read[at].scope, steps, at: steps.indexOf(read[at]), masked, filtered };
+  // `npm test; echo done`: the exit code is the one of echo.
+  const lastIdle = IDLE.test(commands[commands.length - 1].command) && commands.length > 1 && commands[commands.length - 2].then !== '&&';
+  if (lastIdle && groups[groups.length - 1].length) groups.push([]);
+  return { kind, groups };
 }
 
 const isTestCommand = (line) => readCommand(line)?.kind === 'test';

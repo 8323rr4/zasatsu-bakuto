@@ -362,7 +362,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   const hurtBy = (signal) => Boolean(signal.key) && damage.has(wound(signal));
   function hurt(signal) {
     if (signal.key) damage.add(wound(signal));
-    if (signal.red) damage.add(wound({ session: signal.session, key: signal.red.key })); // `lint && build`: also the step that broke
+    for (const { key } of signal.reds || []) damage.add(wound({ session: signal.session, key })); // `lint && build`: also the step that broke
   }
 
   // The riichi of tests or checks that had to wait for another one.

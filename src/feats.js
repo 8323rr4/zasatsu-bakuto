@@ -58,9 +58,9 @@ function createFeats({ now = Date.now, dayKey, saved = null } = {}) {
     for (const { key, scope } of signal.greens || []) {
       for (const [id, b] of mine) if (b.key === key && covers(scope, b.scope) && broken.delete(id)) kinds.add(key);
     }
-    if (signal.red) {
+    for (const red of signal.reds || []) {
       if (broken.size >= MAX_BROKEN) broken.delete(broken.keys().next().value);
-      broken.set(JSON.stringify([signal.session, signal.red]), { session: signal.session, ...signal.red });
+      broken.set(JSON.stringify([signal.session, red]), { session: signal.session, ...red });
     }
     return kinds;
   }

@@ -6,7 +6,8 @@
 
 const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind, failedFiles } = require('./commands');
 const { firstFailedTest, firstError, milestone, changeOf, lastWords, modelName } = require('./reading');
-const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
+const { responseText, judgeTestOutput, testSummary } = require('./results');
+const { judgeLine } = require('./verdict');
 
 // Tools that stop the agent until you answer, whatever the permission mode.
 const ASKING_TOOLS = { AskUserQuestion: 'question', ExitPlanMode: 'plan' };
@@ -102,85 +103,8 @@ function cutShort(payload, text) {
   return /^(?:\[Request interrupted|The user doesn't want|Command timed out|.*\bcommand timed out after\b)/im.test(text.slice(0, 2000)) || /\nCommand timed out after /.test(text);
 }
 
-// What each step of a chain prints when it breaks, the surest sign first: a
-// build also shows type errors, and a test run also shows what did not compile.
-const GO_ERROR = /^\S+\.go:\d+:\d+: /m;
-const BROKE = [
-  [(s) => s.kind === 'test', (text, tests) => Boolean(tests && tests.failed) || /^\s*(?:--- )?FAIL(?:ED)?\b(?!\s+to\b)|^not ok\b|\btest result: FAILED|^\s*Test suite failed to run|^\s*Errors\s+[1-9]\d* errors?\s*$|\bcoverage threshold\b.*\bnot met\b|^ERROR: Coverage for\b/m.test(text)],
-  [(s) => /^git\s.*\bpush\b/.test(s.command), (text) => /^error: failed to push|^\s*! \[(?:remote )?rejected\]/m.test(text)],
-  [(s) => /^git\s.*\bcommit\b/.test(s.command), (text) => /^(?:nothing (?:added )?to commit|no changes added to commit)/m.test(text)],
-  // Any of cargo's commands compiles first.
-  [(s) => /^cargo\s/.test(s.command), (text) => /^error: could not compile\b/m.test(text)],
-  [(s) => s.kind === 'build' && !/^go\s/.test(s.command), (text) => /\berror during build\b|(?<!\[)\bBuild failed\b|\bFailed to compile\b|\bCompilation failed\b|\bBuild error occurred\b|: error (?:CS|MSB|FS)\d+|\bERROR in \S|^\s*(?:Error occurred prerendering page|Export encountered)/im.test(text)],
-  [(s) => /^(?:go\s+(?:build|vet)|golangci-lint)\b/.test(s.command), (text) => GO_ERROR.test(text)],
-  [(s) => s.kind === 'types', (text) => /\berror TS\d+|\bTS\d{4,}:|^Found \d+ errors? in \d+ files?|^\S+\.pyi?:\d+: error:/m.test(text)],
-  [(s) => s.kind === 'lint' && !/^(?:go|golangci-lint)\b/.test(s.command), (text) => /✖ \d+ problems? \((?!0 errors)|^\s*\d+:\d+\s+error\s|^Code style issues found|\btoo many warnings\b|^Found [1-9]\d* errors?\.?$/m.test(text)],
-];
-const WORKED = {
-  test: (text, tests) => (tests ? tests.passed > 0 && !tests.failed : /^ok\s+\S+/m.test(text)),
-  build: (text) => /\bbuilt in \d|\bCompiled successfully\b|\bcompiled successfully\b|\bBuild succeeded\b|\bBUILD SUCCESS/i.test(text),
-  types: (text) => /\bFound 0 errors\b|\bno issues found\b/i.test(text),
-  lint: (text) => /\bAll checks passed\b|\bAll matched files use\b|✖ \d+ problems? \(0 errors/.test(text),
-};
-
-// How far a chain got: the steps before `done` worked, and `broken` is the one
-// that did not, or -1 when nobody can tell. `failed` is what the exit code
-// says: true, false, or null when a pipe hid it.
-function howFar(steps, text, failed) {
-  const tests = testSummary(text);
-  const only = (list, is) => {
-    const found = list.filter(is);
-    return found.length === 1 ? steps.indexOf(found[0]) : -1;
-  };
-  // npm names each script as it starts it: whatever came before it worked.
-  let done = 0;
-  let end = steps.length;
-  const scripts = steps.filter((s) => s.script);
-  const started = (s) => {
-    const seen = text.match(new RegExp(`^> \\S+(?:@\\S+)? ${s.script.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'gm')) || [];
-    return seen.length > scripts.slice(0, scripts.indexOf(s)).filter((other) => other.script === s.script).length;
-  };
-  if (scripts.length && started(scripts[0])) {
-    for (const s of scripts) {
-      if (started(s)) done = steps.indexOf(s);
-      else {
-        end = steps.indexOf(s);
-        break;
-      }
-    }
-  }
-  const missing = text.match(/Missing script: "?([\w:-]+)/);
-  if (missing) return { done: Math.max(0, steps.findIndex((s) => s.script === missing[1])), broken: -1 };
-  // Claude Code cuts the middle out of a very long output, names of scripts included.
-  if (text.length > 25000 || /\[\d+ (?:characters|lines) truncated\]/.test(text)) end = steps.length;
-  // Which one broke?
-  if (failed !== false) {
-    for (const [is, sign] of BROKE) {
-      // Failed tests are failed tests, even if their script names a build after them.
-      const found = steps.slice(sign === BROKE[0][1] ? 0 : done).filter(is);
-      if (!found.length || !sign(text, tests)) continue;
-      const at = found.length === 1 ? steps.indexOf(found[0]) : -1;
-      return { done: at < 0 ? done : at, broken: at };
-    }
-  }
-  if (failed === false) return { done: steps.length, broken: -1 };
-  // "12 passed" and an exit code of 1 may be the coverage: only a line whose
-  // exit code is hidden takes a step at its word.
-  if (failed === null) for (const [kind, sign] of Object.entries(WORKED)) if (sign(text, tests)) done = Math.max(done, only(steps, (s) => s.kind === kind) + 1);
-  // A chain stops where it breaks: with one step left, that is the one.
-  return { done, broken: failed && end - done === 1 ? done : -1 };
-}
-
-// How far a line with a single check got.
-function howFarAlone(run, text, failed) {
-  let passed;
-  // `npm test; exit 1`: that exit code is not about the tests.
-  const said = run.masked ? text.replace(/^Exit code \d+$/m, '') : text;
-  const broke = failed && !run.masked;
-  if (run.kind === 'test') passed = broke ? false : judgeTestOutput(said, !run.masked);
-  else passed = broke ? false : run.masked ? judgeCheckOutput(said, run.kind, run.filtered) : true;
-  return { done: passed === true ? 1 : 0, broken: passed === false ? 0 : -1 };
-}
+// The verdict on a list of steps: true, false, or null when nobody knows.
+const together = (list) => (list.some((x) => x.outcome === 'bad') ? false : list.every((x) => x.outcome === 'ok') ? true : null);
 
 function shellResult(base, payload, failed) {
   const input = payload.tool_input || {};
@@ -195,32 +119,32 @@ function shellResult(base, payload, failed) {
   const made = milestone(String(input.command || ''), text, failed);
   if (!run) return failed ? { ...plainSignal, failure: firstError(text), milestone: made } : { ...plainSignal, milestone: made };
   const cut = cutShort(payload, text) || Boolean(response && response.interrupted);
-  const { steps } = run;
-  const summary = run.kind === 'test' ? testSummary(text) : null;
-  // Tests that failed under an exit code of 0: a script swallowed it.
-  const exit = run.masked || (summary && summary.failed && !failed) ? null : failed;
   // Wrong folder: nothing ran.
   const lost = failed && /\b(?:cd|pushd|Set-Location)\b/.test(input.command) && /\bcd: .*(?:No such file|Not a directory)|^Set-Location: |^Set-Location : /m.test(text);
-  const { done, broken } = cut || lost ? { done: 0, broken: -1 } : steps.length > 1 ? howFar(steps, text, exit) : howFarAlone(run, text, failed);
-  const culprit = steps[broken] || null;
-  const told = (s) => ({ key: s.kind, scope: s.scope });
+  const steps = judgeLine(run, text, failed).map((x) => (cut || lost ? { ...x, outcome: null } : x));
+  const bad = steps.filter((x) => x.outcome === 'bad');
+  const checks = steps.filter((x) => x.step.kind !== 'test');
+  const broken = checks.find((x) => x.outcome === 'bad');
   const signal = {
     ...plainSignal,
     cut,
     milestone: made,
     // What this line says is fine, and what it says is broken.
-    greens: steps.slice(0, done).filter((s) => s.kind).map(told),
-    red: culprit && culprit.kind ? { key: culprit.kind, scope: { ...culprit.scope, seen: run.masked ? [] : failedFiles(text) } } : null,
+    greens: steps.filter((x) => x.outcome === 'ok').map(({ step }) => ({ key: step.kind, scope: step.scope })),
+    reds: bad.map(({ step }) => ({ key: step.kind, scope: { ...step.scope, seen: step.hidden ? [] : failedFiles(text) } })),
+    failure: null,
   };
   if (run.kind === 'test') {
-    const passed = culprit && culprit.kind === 'test' ? false : steps.every((s, i) => s.kind !== 'test' || i < done) ? true : null;
+    const passed = together(steps.filter((x) => x.step.kind === 'test'));
+    // Something broke, even when nobody can say which step.
+    if (bad.length || (failed && !cut)) signal.failure = (passed === false && firstFailedTest(text)) || firstError(text);
     // `npm test && npm run build`: green tests, and a build that broke.
-    const other = culprit && culprit.kind && culprit.kind !== 'test' ? { check: { type: culprit.kind, passed: false } } : {};
-    return { ...signal, kind: 'test-end', key: 'test', passed, summary, failure: passed === false ? firstFailedTest(text) || firstError(text) : culprit ? firstError(text) : null, ...other };
+    return { ...signal, kind: 'test-end', key: 'test', passed, summary: testSummary(text), ...(broken && { check: { type: broken.step.kind, passed: false } }) };
   }
-  const checks = steps.filter((s) => s.kind);
-  const passed = culprit && culprit.kind ? false : checks.every((s) => steps.indexOf(s) < done) ? true : null;
-  return { ...signal, check: { type: culprit && culprit.kind ? culprit.kind : passed ? checks[checks.length - 1].kind : run.kind, passed }, failure: passed === false ? firstError(text) : null };
+  if (bad.length || (failed && !cut)) signal.failure = firstError(text);
+  const fine = checks.filter((x) => x.outcome === 'ok' && checks.every((o) => o.step.kind !== x.step.kind || o.outcome === 'ok')).pop();
+  const shown = broken || fine;
+  return { ...signal, check: { type: shown ? shown.step.kind : run.kind, passed: broken ? false : fine ? true : null } };
 }
 
 function notification(base, payload) {

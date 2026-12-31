@@ -11,7 +11,7 @@ const { createDomainServer } = require('../src/server');
 const { dayKey } = require('../src/daily');
 
 const DAY = 24 * 60 * 60 * 1000;
-const tests = (passed, session = 'a', key = 'npm test') => ({ kind: 'test-end', session, key, passed, ...(passed ? { greens: [{ key: 'test' }] } : { red: { key: 'test' } }) });
+const tests = (passed, session = 'a', key = 'npm test') => ({ kind: 'test-end', session, key, passed, ...(passed ? { greens: [{ key: 'test' }] } : { reds: [{ key: 'test' }] }) });
 
 test('fixing what broke counts, running green again and again does not', () => {
   const feats = createFeats({ dayKey });

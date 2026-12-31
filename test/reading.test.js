@@ -66,7 +66,7 @@ test("keeps the agent's last words, without the marks", () => {
 
 test('what broke stays on the line until the same thing works', () => {
   const s = createSessions();
-  s.note({ kind: 'test-end', session: 'a', key: 'test', passed: false, failure: 'adds an item', red: { key: 'test', scope: null } });
+  s.note({ kind: 'test-end', session: 'a', key: 'test', passed: false, failure: 'adds an item', reds: [{ key: 'test', scope: null }] });
   s.note({ kind: 'tool-done', session: 'a', key: 'Read:x' });
   assert.equal(s.list()[0].failure.text, 'adds an item');
   s.note({ kind: 'test-end', session: 'a', key: 'test', passed: true, greens: [{ key: 'test', scope: null }] });

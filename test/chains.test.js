@@ -66,22 +66,35 @@ test('whatever is chained, nothing false is said, and a green line leaves no red
       if (!steps.includes(step)) steps.push(step);
     }
     const tail = pick(TAILS);
-    const command = steps.map((s) => s[0]).join(' && ') + tail;
-    const breaks = random() < 0.6 ? Math.floor(random() * count) : -1;
+    // Bash and PowerShell, joined by && or not.
+    const joins = steps.map((_, i) => (i ? pick([' && ', ' && ', '; ', '; if ($?) { ']) : ''));
+    const line = steps.reduce((all, s, i) => (!i ? s[0] : joins[i].endsWith('{ ') ? `${all}; if ($?) { ${s[0]} }` : all + joins[i] + s[0]), '') + tail;
+    const breaks = steps.map(() => random() < 0.3);
     // Now and then a step breaks without a word of it in what it prints.
-    const mute = !tail && random() < 0.2 && !/commit/.test((steps[breaks] || [''])[0]);
-    const run = (at) => {
-      const text = steps.slice(0, at < 0 ? count : at + 1).map((s, i) => s[i === at && !mute ? 3 : 2]).join('') + (/echo/.test(tail) ? 'done\n' : '');
-      const failed = at >= 0 && !tail;
-      const base = { session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } };
+    const mute = !tail && !joins.includes('; ') && random() < 0.2;
+    // What each step came to: ok, bad, or never, when the chain stopped before.
+    const play = (broken) => {
+      let going = true;
+      return steps.map((s, i) => {
+        if (i && joins[i] === '; ') going = true;
+        if (!going) return 'never';
+        going = !broken[i];
+        return broken[i] ? 'bad' : 'ok';
+      });
+    };
+    const run = (results) => {
+      const text = steps.map((s, i) => (results[i] === 'never' ? '' : s[results[i] === 'bad' && (!mute || /commit/.test(s[0])) ? 3 : 2])).join('') + (/echo/.test(tail) ? 'done\n' : '');
+      const last = results.slice(Math.max(0, joins.lastIndexOf('; ')));
+      const failed = last.includes('bad') && !tail;
+      const base = { session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command: line } };
       return classify(failed ? { ...base, hook_event_name: 'PostToolUseFailure', error: `Exit code 1\n${text}` } : { ...base, hook_event_name: 'PostToolUse', tool_response: { stdout: text, stderr: '' } });
     };
-    const said = run(breaks);
-    const why = `${command} (breaks at ${breaks})`;
-    // The truth: a step went well, broke, or never ran.
+    const results = play(breaks);
+    const said = run(results);
+    const why = `${line} (${results})`;
     const truth = (kind) => {
-      const results = steps.map((s, i) => (s[1] !== kind ? null : breaks < 0 || i < breaks ? 'ok' : i === breaks ? 'bad' : 'never')).filter(Boolean);
-      return { ok: results.includes('ok') && !results.includes('bad'), bad: results.includes('bad') };
+      const mine = results.filter((r, i) => steps[i][1] === kind);
+      return { ok: mine.includes('ok') && !mine.includes('bad'), some: mine.includes('ok'), bad: mine.includes('bad') };
     };
     if (said.kind === 'test-end') {
       if (said.passed === true) assert.ok(truth('test').ok, `tests green: ${why}`);
@@ -89,26 +102,26 @@ test('whatever is chained, nothing false is said, and a green line leaves no red
     }
     if (said.check && said.check.passed === true) assert.ok(truth(said.check.type).ok, `${said.check.type} ok: ${why}`);
     if (said.check && said.check.passed === false) assert.ok(truth(said.check.type).bad, `${said.check.type} broken: ${why}`);
-    if (said.red) assert.ok(truth(said.red.key).bad, `red ${said.red.key}: ${why}`);
-    for (const g of said.greens || []) assert.ok(truth(g.key).ok || steps.some((s, i) => s[1] === g.key && (breaks < 0 || i < breaks)), `green ${g.key}: ${why}`);
-    if (said.milestone && said.milestone.commit) assert.ok(steps.some((s, i) => /commit/.test(s[0]) && (breaks < 0 || i < breaks)), `commit: ${why}`);
+    for (const r of said.reds || []) assert.ok(truth(r.key).bad, `red ${r.key}: ${why}`);
+    for (const g of said.greens || []) assert.ok(truth(g.key).some, `green ${g.key}: ${why}`);
+    if (said.milestone && said.milestone.commit) assert.ok(steps.some((s, i) => /commit/.test(s[0]) && results[i] === 'ok'), `commit: ${why}`);
     if (steps.some((s) => s[1])) {
       judged += 1;
       if (said.kind === 'test-end' ? said.passed !== null : said.check && said.check.passed !== null) known += 1;
     }
     // Mended, and the same line again with nothing hiding its exit code.
-    if (tail) continue;
+    if (tail || joins.includes('; ')) continue;
     const sessions = createSessions();
     const feats = createFeats({ dayKey: () => 'd' });
     sessions.note(said);
     feats.note(said);
-    const again = run(-1);
+    const again = run(steps.map(() => 'ok'));
     sessions.note(again);
-    const line = sessions.list()[0];
-    assert.equal(line.failure, null, `text left behind: ${why}`);
-    assert.ok(!line.lastCheck || line.lastCheck.passed !== false, `badge left behind: ${why}`);
-    assert.ok(!line.lastTest || line.lastTest.passed !== false, `tests left behind: ${why}`);
-    assert.equal(feats.note(again).fixed, Boolean(said.red), `fixed: ${why}`);
+    const seen = sessions.list()[0];
+    assert.equal(seen.failure, null, `text left behind: ${why}`);
+    assert.ok(!seen.lastCheck || seen.lastCheck.passed !== false, `badge left behind: ${why}`);
+    assert.ok(!seen.lastTest || seen.lastTest.passed !== false, `tests left behind: ${why}`);
+    assert.equal(feats.note(again).fixed, Boolean(said.reds && said.reds.length), `fixed: ${why}`);
   }
   assert.ok(known / judged > 0.7, `it knows most of the time: ${(100 * known / judged).toFixed(0)}%`);
 });

@@ -306,6 +306,17 @@ test('a script that is not there, a long output cut in the middle and scripts in
   assert.deepEqual([nested.passed, nested.check], [false, undefined]);
 });
 
+test('commands joined by ; are judged one by one', () => {
+  const [test1, lint, build] = ['\n> shop@1.0.0 test\n> jest\n\nTests: 12 passed, 12 total\n', '\n> shop@1.0.0 lint\n> eslint .\n', '\n> shop@1.0.0 build\n> vite build\n\nerror during build:\nx'];
+  const a = broke('npm test; npm run build', `Exit code 1\n${test1}${build}`);
+  assert.deepEqual([a.passed, a.check, a.failure], [true, { type: 'build', passed: false }, 'error during build:']);
+  const b = broke('npm run lint; npm run build', `Exit code 1\n${lint}${build}`);
+  assert.deepEqual([b.check, b.reds.map((r) => r.key)], [{ type: 'build', passed: false }, ['build']]);
+  const c = broke('npm run build; if ($LASTEXITCODE -eq 0) { npm run lint; if ($?) { npm test } }', 'Exit code 1\n\n> shop@1.0.0 build\n> vite build\n\nbuilt in 1s\n\n> shop@1.0.0 lint\n> eslint .\n\n> shop@1.0.0 test\n> jest\n\nTests: 1 failed, 3 passed, 4 total');
+  assert.deepEqual([c.passed, c.greens.map((g) => g.key)], [false, ['build', 'lint']]);
+  assert.equal(ran('npm run build 2>&1 | tail -20', '✓ built in 1.03s\nError: boom\n    at x').check.passed, null);
+});
+
 test('questions stay while a subagent works; an answer given on the machine shows at once', () => {
   const s = createSessions();
   const note = (event, extra) => s.note(classify(hook(event, extra)));
@@ -356,6 +367,8 @@ test('what broke leaves the line once it works again, however it was typed', () 
     ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npm run lint && npm test', 'Tests: 4 passed, 4 total', true],
     ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npm run lint:fix', '', true],
     ['npm run lint', 'Exit code 1\n/p/src/a.js\n  1:1  error  no x', 'npx eslint src --fix', '', true],
+    ['npx eslint .', 'Exit code 1\n/p/web/src/a.js\n  1:1  error  no x', 'cd api && npx eslint src', '', false],
+    ['npx eslint .', 'Exit code 1\n/p/web/src/a.js\n  1:1  error  no x', 'cd web && npx eslint src', '', true],
     ['npm run lint', 'Exit code 1\n/p/web/a.js\n  1:1  error  no x', 'npx eslint src --fix', '', false],
     ['npx tsc --noEmit', 'Exit code 2\na.ts(1,1): error TS1005: x', 'npx tsc --noEmit -p tsconfig.json', '', true],
     ['npm run build; if ($?) { npm test }', 'Exit code 1\n\n> shop@1.0.0 build\n> vite build\n\nbuilt in 1s\n\n> shop@1.0.0 test\n> jest\n\nFAIL a.test.js\n● a › b\nTests: 1 failed, 1 total', 'npm test', 'Tests: 1 passed, 1 total', true],

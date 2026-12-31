@@ -127,6 +127,8 @@ const CHECK_FAILED = [
   /^\s*Failed:\s+\S+#\S+/m,
   /\berror TS\d+:/,
   /\bBuild error occurred\b/, // next
+  /^\s*ELIFECYCLE\b/m, // pnpm
+  /^error Command failed with exit code \d/m, // yarn
   /\btoo many warnings\b/, // eslint --max-warnings
   /\bFound [1-9]\d* errors?\b/i,
   /✖ \d+ problems? \((?!0 errors)/,
@@ -152,6 +154,8 @@ function judgeCheckOutput(raw, type, filtered = false) {
   const text = plain(raw).trim();
   if (filtered && !text) return null;
   if (CHECK_FAILED.some((re) => re.test(text))) return false;
+  // "built in 1.2s", and then a script after it broke.
+  if (/^\s*(?:Uncaught )?\w*Error: |^\s*Stack trace:/m.test(text)) return null;
   if (CHECK_PASSED.some((re) => re.test(text))) return true;
   return !text && type !== 'build' ? true : null;
 }

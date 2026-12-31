@@ -24,7 +24,7 @@ test('counts the day: turns, tests, builds and time waiting for you', () => {
   const daily = createDaily({ now });
   daily.note(sig('turn-start'));
   daily.note(sig('tool-done'));
-  daily.note(sig('tool-fail', { check: { type: 'build', passed: false } }));
+  daily.note(sig('tool-fail', { check: { type: 'build', passed: false }, reds: [{ key: 'build' }] }));
   daily.note(sig('test-end', { passed: true }));
   daily.note(sig('test-end', { passed: false }));
   daily.note(sig('attention'));

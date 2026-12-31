@@ -177,7 +177,7 @@ function createSessions({ now = Date.now } = {}) {
     if (signal.milestone) s.milestone = signal.milestone;
     // Broken tests and builds stay in sight until they pass; any other error
     // goes away as soon as the agent moves on.
-    if (signal.failure) s.failure = { ...(signal.red || { key: signal.key, scope: null }), text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
+    if (signal.failure) s.failure = { ...((signal.reds || [])[0] || { key: signal.key, scope: null }), text: signal.failure, stays: Boolean(signal.reds && signal.reds.length) };
     else if (s.failure && (s.failure.stays ? mended(s.failure, signal) : TOOL_KINDS.has(signal.kind))) s.failure = null;
     if (signal.kind === 'turn-end') s.said = signal.said || null;
     if (signal.kind === 'agent-start') (s.agents ||= new Set()).add(signal.agent);
