@@ -5,6 +5,7 @@
 // only need to produce the same signal kinds.
 
 const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind } = require('./commands');
+const { firstFailedTest, firstError, milestone, changeOf, lastWords, modelName } = require('./reading');
 const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
 
 // Tools that stop the agent until you answer, whatever the permission mode.
@@ -98,9 +99,10 @@ function shellResult(base, payload, failed) {
   const plainSignal = { ...base, kind: failed ? 'tool-fail' : 'tool-done', key: keyOf(payload, run), detail };
   const response = payload.tool_response;
   // A background command has only just started: its result is not in yet.
-  if (!run || input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
+  if (input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
 
   const text = responseText(failed ? payload.error || response : response);
+  if (!run) return failed ? { ...plainSignal, failure: firstError(text) } : { ...plainSignal, milestone: milestone(String(input.command || ''), text) };
   const cut = cutShort(payload, text) || Boolean(response && response.interrupted);
   if (run.kind === 'test') {
     const summary = testSummary(text);
@@ -110,11 +112,11 @@ function shellResult(base, payload, failed) {
     if (failed && passed !== false) passed = false;
     if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
     if (cut) passed = null;
-    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail };
+    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail, failure: passed === false ? firstFailedTest(text) || firstError(text) : null };
   }
   let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind) : true;
   if (cut) passed = null;
-  return { ...plainSignal, check: { type: run.kind, passed } };
+  return { ...plainSignal, check: { type: run.kind, passed }, failure: passed === false ? firstError(text) : null, milestone: failed ? null : milestone(String(input.command || ''), text) };
 }
 
 function notification(base, payload) {
@@ -133,6 +135,7 @@ function classify(payload) {
     label: sessionLabel(payload),
     title: conversationTitle(payload),
     tool: payload.tool_name || null,
+    model: payload.agent_id ? null : modelName(payload.model), // not a subagent's
     ranMs: Number.isFinite(payload.duration_ms) ? payload.duration_ms : 0, // without the time spent waiting for you
   };
   const input = payload.tool_input || {};
@@ -151,19 +154,28 @@ function classify(payload) {
       if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || describeTool(payload) };
       return { ...base, kind: 'attention', reason: 'permission', ask: true, detail: describeTool(payload) };
     case 'PostToolUse':
-      return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', key: keyOf(payload), detail: describeTool(payload) };
+      return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', key: keyOf(payload), detail: describeTool(payload), change: changeOf(payload) };
     case 'PostToolUseFailure':
       return shell ? shellResult(base, payload, true) : { ...base, kind: 'tool-fail', key: keyOf(payload), detail: describeTool(payload) };
     case 'Notification':
       return notification(base, payload);
     case 'Stop': {
       const background = Array.isArray(payload.background_tasks) ? payload.background_tasks.length : 0;
-      return { ...base, kind: 'turn-end', background };
+      return { ...base, kind: 'turn-end', background, said: lastWords(payload.last_assistant_message) };
     }
     case 'StopFailure':
       return { ...base, kind: 'turn-error', reason: ERRORS[payload.error] || 'error', detail: clip(oneLine(payload.last_assistant_message || payload.error_details || payload.error || 'API error'), 120) };
     case 'Interrupt':
       return { ...base, kind: 'interrupted' };
+    // Claude Code's own helpers have no type: not agents you would know of.
+    case 'SubagentStart':
+      return payload.agent_type ? { ...base, kind: 'agent-start', agent: String(payload.agent_id || ''), detail: null } : null;
+    case 'SubagentStop':
+      return payload.agent_id ? { ...base, kind: 'agent-stop', agent: String(payload.agent_id), detail: null } : null;
+    case 'PreCompact':
+      return { ...base, kind: 'compact-start' };
+    case 'PostCompact':
+      return { ...base, kind: 'compact-end' };
     case 'SessionEnd':
       return { ...base, kind: 'session-end' };
     case 'UserPromptSubmit':

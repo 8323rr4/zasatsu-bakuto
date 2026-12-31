@@ -10,7 +10,7 @@
     en: {
       windowTitle: 'Idle Death Gamble · Settings',
       settings: 'settings', game: 'Game', machine: 'On screen', corner: 'Corner', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right',
-      size: 'Size', opacity: 'Opacity', idleDim: 'Dim after 90 s without activity', onTop: 'Always on top of other windows', notify: 'System notification when an agent needs you and the machine is discreet or hidden', appears: 'What appears',
+      size: 'Size', opacity: 'Opacity', idleDim: 'Dim after 90 s without activity', onTop: 'Always on top of other windows', calls: 'When to call you', notify: 'System notifications when an agent needs you, stops or goes silent', notifyWhen: 'When', notifyHidden: 'Machine discreet or hidden', notifyAlways: 'Always', notifyDone: 'When a turn ends', notifyLong: 'Over 1 min', notifyAll: 'Every one', appears: 'What appears',
       expansion: 'Domain Expansion 領域展開', jackpot: 'Jackpot 大当たり', full: 'Full screen', compact: 'On the machine', off: 'Off',
       showCrest: 'Title and mode', showLamps: 'Lamps', showIndicators: '保留 / 疑似連 row', showTicker: 'Current tool', showStats: 'Counters', showUsage: 'Plan usage (session and week)',
       language: 'Language', translation: 'Translation under the Japanese', langAuto: 'Computer language', langJa: 'Japanese only (日本語のみ)',
@@ -30,7 +30,7 @@
     pt: {
       windowTitle: 'Idle Death Gamble · Configurações',
       settings: 'configurações', game: 'Jogo', machine: 'Na tela', corner: 'Canto', tl: 'Superior esquerdo', tr: 'Superior direito', bl: 'Inferior esquerdo', br: 'Inferior direito',
-      size: 'Tamanho', opacity: 'Opacidade', idleDim: 'Escurecer após 90 s sem atividade', onTop: 'Sempre na frente das outras janelas', notify: 'Notificação do sistema quando um agente precisar de você e a máquina estiver discreta ou escondida', appears: 'O que aparece',
+      size: 'Tamanho', opacity: 'Opacidade', idleDim: 'Escurecer após 90 s sem atividade', onTop: 'Sempre na frente das outras janelas', calls: 'Quando chamar você', notify: 'Notificações do sistema quando um agente precisar de você, parar ou ficar mudo', notifyWhen: 'Quando', notifyHidden: 'Máquina discreta ou escondida', notifyAlways: 'Sempre', notifyDone: 'Quando um turno acaba', notifyLong: 'Mais de 1 min', notifyAll: 'Todos', appears: 'O que aparece',
       expansion: 'Expansão de Domínio 領域展開', jackpot: 'Jackpot 大当たり', full: 'Tela cheia', compact: 'Só na máquina', off: 'Desligado',
       showCrest: 'Título e modo', showLamps: 'Luzes', showIndicators: 'Linha 保留 / 疑似連', showTicker: 'Ferramenta atual', showStats: 'Contadores', showUsage: 'Uso do plano (sessão e semana)',
       language: 'Idioma', translation: 'Tradução embaixo do japonês', langAuto: 'Idioma do computador', langJa: 'Só japonês (日本語のみ)',

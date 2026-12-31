@@ -743,7 +743,7 @@
   let currentWho = null;
   let lastSessions = null;
   let linesWanted = Infinity;
-  const RECENT_MS = 2 * 60 * 1000; // a finished conversation keeps its line this long
+  const RECENT_MS = 20 * 60 * 1000; // a finished conversation keeps its line this long, with what the agent said
   const ACTIVE_STATES = new Set(['working', 'riichi', 'waiting']);
   const WHY_KEYS = { permission: 'whyPermission', question: 'whyQuestion', plan: 'whyPlan', limit: 'whyLimit', login: 'whyLogin', resume: 'whyResume', error: 'whyError' };
   const STATE_KEYS = { error: 'stError', background: 'stBackground', idle: 'stIdle', working: 'stWorking', riichi: 'stRiichi', waiting: 'stWaiting', done: 'stDone', round: 'stRound', silent: 'stSilent' };
@@ -808,6 +808,12 @@
       const title = document.createElement('span');
       title.className = 'title';
       title.textContent = s.title ? `“${s.title}”` : '';
+      if (s.model || s.cost) {
+        const model = document.createElement('small');
+        model.className = 'model';
+        model.textContent = [s.model, s.cost ? `$${s.cost.toFixed(2)}` : ''].filter(Boolean).join(' ');
+        title.append(model);
+      }
       const chip = document.createElement('span');
       chip.className = 'st';
       i18n.put(chip, STATE_KEYS[state] || 'stIdle', state === 'silent' ? { m: lines.minutesSince(s.lastAt, now) } : state === 'background' ? { n: s.background } : undefined);
@@ -815,9 +821,18 @@
       act.className = 'act';
       // How long this turn has run, then the last action.
       const busy = s.turnStartedAt && ACTIVE_STATES.has(s.state);
-      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', s.asks || s.detail || ''].filter(Boolean).join(' · ');
-      li.append(dot, name, title, chip, act);
-      const results = lines.chips(s);
+      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', lines.words(s)].filter(Boolean).join(' · ');
+      act.title = [act.textContent, s.model, s.cost ? `US$ ${s.cost.toFixed(2)}` : ''].filter(Boolean).join('\n');
+      if (!s.asks && !s.said && s.failure) act.classList.add('bad');
+      li.append(dot, name, title, chip);
+      // Real results stay by the state; what changed goes with the action.
+      const all = lines.chips(s);
+      const results = all.filter((c) => c.result !== 'work');
+      const work = all.filter((c) => c.result === 'work');
+      const row = document.createElement('div');
+      row.className = 'act-row';
+      row.append(act, ...work.map(chipEl));
+      li.append(row);
       if (results.length) {
         const checks = document.createElement('span');
         checks.className = 'checks';
@@ -854,13 +869,13 @@
   }
 
   // A real-result chip (see lines.js): ✓ 12, ✗ 1/12, build ✓, ctx 82%.
-  function chipEl({ result, text, key }) {
+  function chipEl({ result, text, key, more }) {
     const el = document.createElement('span');
     el.className = 'chk';
     el.dataset.result = result;
     el.textContent = text;
     const { ja, tr } = i18n.t(key);
-    el.title = tr ? `${ja} · ${tr}` : ja;
+    el.title = [tr ? `${ja} · ${tr}` : ja, more].filter(Boolean).join(': ');
     return el;
   }
 
@@ -1401,8 +1416,9 @@
     },
 
     // The call bar and the chime already played (see receive).
-    async attention() {
-      if (stillWaiting()) setCabinet('attention', currentWho ? 'yourTurnFrom' : 'yourTurn', { who: currentWho ? currentWho.label : '' });
+    async attention(e) {
+      const who = e.who ? e.who.label : e.label;
+      if (stillWaiting()) setCabinet('attention', who ? 'yourTurnFrom' : 'yourTurn', { who });
     },
 
     // Another conversation (not on screen) needs you.
@@ -1493,9 +1509,12 @@
     wake();
     if (e.label) $('domain-state').title = e.label;
     if (e.who) setWho(e.who);
-    if (e.detail) {
+    // On a miss, what broke says more than the command that ran.
+    const line = e.failure || e.detail;
+    if (line) {
       ticker.dataset.live = '1';
-      ticker.textContent = e.detail;
+      ticker.textContent = line;
+      ticker.classList.toggle('bad', Boolean(e.failure));
     }
     if (e.type === 'status') {
       if (cabinet === 'attention' || cabinet === 'done') setCabinet(riichiOn ? 'riichi' : null, riichiOn ? 'riichi' : '');

@@ -8,10 +8,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { classify } = require('./classify');
 const { createGame } = require('./game');
-const { createMachine } = require('./machine');
+const { createMachine, QUIET } = require('./machine');
 const { createEach } = require('./each');
 const { createLinks } = require('./links');
 const { createDaily } = require('./daily');
+const { contextFrom } = require('./context');
 const { createSessions } = require('./sessions');
 const { demoScript, previewScript, seeded, DEMO_SEED } = require('./demo');
 const settings = require('./config');
@@ -200,14 +201,34 @@ function createDomainServer({
     return events;
   }
 
+  // Without a status line (the desktop app), the context in use comes from
+  // the conversation's own file, at most every few seconds.
+  const contextReadAt = new Map();
+  let statusLineAt = 0;
+  function readContext(payload, signal) {
+    if (!payload.transcript_path || payload.agent_id || Date.now() - statusLineAt < 60000) return;
+    if (signal.kind !== 'turn-end' && Date.now() - (contextReadAt.get(signal.session) || 0) < 8000) return;
+    contextReadAt.set(signal.session, Date.now());
+    if (contextReadAt.size > 200) contextReadAt.clear();
+    const size = payload.context_window && Number(payload.context_window.context_window_size);
+    const used = contextFrom(payload.transcript_path, size);
+    if (used !== null) sessions.setContext(signal.session, used);
+  }
+
   function ingest(payload) {
     const signal = classify(payload);
     if (!signal) return [];
+    const startedAt = (sessions.find(signal.session) || {}).turnStartedAt;
     const { session, events } = machine.handle(signal);
     if (!session.repeat) daily.note(signal, session.waited);
     // A repeated call for you, or a reminder, moves nothing.
-    const quiet = session.repeat || signal.kind === 'idle';
+    const quiet = session.repeat || QUIET.has(signal.kind);
     const own = each.handle(quiet ? { ...signal, kind: 'quiet' } : signal, session, sessions);
+    for (const e of [...events, ...own.events]) {
+      if (e.type === 'turn-end') Object.assign(e, { line: sessions.summary(session), ranMs: startedAt ? Date.now() - startedAt : 0 });
+      // What broke travels with the show, so the screen can name it.
+      if (signal.failure && ['miss', 'result', 'damage', 'heal'].includes(e.type)) e.failure = `✗ ${signal.failure}`;
+    }
     const who = whoOf(session);
     lastWho = who;
     let played = events;
@@ -223,6 +244,7 @@ function createDomainServer({
     } else {
       emit(events, machine.game, who);
     }
+    readContext(payload, signal);
     persist();
     broadcast(sessionsMessage());
     return played;
@@ -368,12 +390,15 @@ function createDomainServer({
         // How full one conversation's context window is.
         const ctx = body.context && typeof body.context === 'object' ? body.context : null;
         const ctxChanged = Boolean(ctx && typeof ctx.session === 'string' && sessions.setContext(ctx.session, Number(ctx.used)));
-        if (!session && !week && !ctx) return res.writeHead(400).end();
+        const meta = body.meta && typeof body.meta === 'object' ? body.meta : null;
+        const metaChanged = Boolean(meta && typeof meta.session === 'string' && sessions.setMeta(meta.session, { title: meta.title, cost: meta.cost }));
+        statusLineAt = Date.now();
+        if (!session && !week && !ctx && !meta) return res.writeHead(400).end();
         if (session || week) {
           usage = { session, week, at: Date.now() };
           broadcast(usageMessage());
         }
-        if (ctxChanged) broadcast(sessionsMessage());
+        if (ctxChanged || metaChanged) broadcast(sessionsMessage());
         res.writeHead(204).end();
       });
     }

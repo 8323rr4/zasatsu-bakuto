@@ -46,11 +46,16 @@ function postUsage(snapshot) {
   const limits = snapshot && snapshot.rate_limits;
   const used = contextUsed(snapshot);
   const context = used !== null && typeof snapshot.session_id === 'string' ? { session: snapshot.session_id, used } : null;
-  if (!limits && !context) return Promise.resolve();
+  // Its name, and what it cost when no plan covers it (with a plan, the
+  // cost is only an estimate of nothing you pay).
+  const cost = !limits && snapshot && snapshot.cost ? Number(snapshot.cost.total_cost_usd) : null;
+  const meta = snapshot && typeof snapshot.session_id === 'string' ? { session: snapshot.session_id, title: snapshot.session_name || null, cost: Number.isFinite(cost) ? cost : null } : null;
+  if (!limits && !context && !meta) return Promise.resolve();
   const body = Buffer.from(JSON.stringify({
     session: limits ? windowOf(limits.five_hour) : null,
     week: limits ? windowOf(limits.seven_day) : null,
     context,
+    meta,
   }));
   return new Promise((resolve) => {
     const req = http.request(

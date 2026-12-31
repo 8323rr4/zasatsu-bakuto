@@ -228,6 +228,7 @@ function showMenu() {
 // is small and silent, and it can be hidden from the tray. Then the system
 // says it too, at most once in a while per conversation.
 const NOTIFY_GAP_MS = 20 * 1000;
+const LONG_TURN_MS = 60 * 1000;
 const notifiedAt = new Map();
 let silentBefore = new Set();
 const SILENT_TEXT = { en: 'No event for 5 min: long command or stuck?', pt: 'Sem sinal há 5 min: comando longo ou travado?' };
@@ -241,7 +242,7 @@ const shown = new Set();
 function notify(key, title, body, sessionId) {
   const config = domain && domain.config();
   if (!config || config.notify === false || !Notification.isSupported()) return;
-  if (!config.discreet && win && !win.isDestroyed() && win.isVisible()) return;
+  if (config.notifyWhen !== 'always' && !config.discreet && win && !win.isDestroyed() && win.isVisible()) return;
   if (Date.now() - (notifiedAt.get(key) || 0) < NOTIFY_GAP_MS) return;
   notifiedAt.set(key, Date.now());
   const n = new Notification({ title, body: body || 'Claude Code', icon: ICON_FILE, silent: false });
@@ -264,6 +265,17 @@ function notifyIfUnseen(message) {
       if (s.silent && !silentBefore.has(s.id)) notify(`silent:${s.id}`, `無音 · ${s.label}`, [s.title, SILENT_TEXT[lang] || SILENT_TEXT.en].filter(Boolean).join(' · '), s.id);
     }
     silentBefore = now;
+    return;
+  }
+  // A turn that ended: what the agent said, or why it stopped.
+  if (message.type === 'turn-end' && message.who && !message.who.demo && message.how !== 'interrupted') {
+    const s = message.line || {};
+    const when = domain.config().notifyDone;
+    const failed = Boolean(message.how);
+    if (!failed && (when === 'off' || (when === 'long' && (message.ranMs || 0) < LONG_TURN_MS))) return;
+    const lang = domain.config().translation === 'pt' || (domain.config().translation === 'auto' && app.getLocale().startsWith('pt')) ? 'pt' : 'en';
+    const title = failed ? { pt: 'parou', en: 'stopped' }[lang] : { pt: 'terminou', en: 'finished' }[lang];
+    notify(`done:${message.who.id}`, `${failed ? '呪力切れ' : 'ターン終了'} · ${message.who.label} ${title}`, [message.who.title, s.asks || s.said].filter(Boolean).join(' · '), message.who.id);
     return;
   }
   // Only real conversations: the demo's "your turn" has no one behind it.

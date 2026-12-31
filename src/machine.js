@@ -13,6 +13,9 @@
 const { createGame } = require('./game');
 const { createSessions, TURN_OVER } = require('./sessions');
 
+// Worth a mark on the conversation's line, not a move of the machine.
+const QUIET = new Set(['idle', 'agent-start', 'agent-stop', 'compact-start', 'compact-end']);
+
 function createMachine({ game = createGame(), sessions = createSessions() } = {}) {
   let riichiOwner = null; // the conversation whose tests the riichi is waiting for
 
@@ -28,7 +31,9 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
     const session = sessions.note(signal);
     const owned = riichiOwner !== null && game.riichiKind() !== 'lottery';
     const out = [];
-    if (session.repeat || signal.kind === 'idle') return { session, events: out };
+    if (session.repeat || QUIET.has(signal.kind)) return { session, events: out };
+    // Closing a conversation whose turn was already over moves nothing.
+    if (signal.kind === 'session-end' && !['working', 'riichi', 'waiting'].includes(session.state)) return { session, events: out };
     if (TURN_OVER.has(signal.kind)) {
       if (sessions.busy(session.id).length) {
         if (owned && riichiOwner === session.id) out.push(...track(game.handle({ ...signal, kind: 'riichi-expire' }), session));
@@ -77,4 +82,4 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
   };
 }
 
-module.exports = { createMachine };
+module.exports = { createMachine, QUIET };

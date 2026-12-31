@@ -72,6 +72,14 @@ function createSessions({ now = Date.now } = {}) {
       lastTest: s.lastTest || null,
       lastCheck: s.lastCheck || null,
       context: s.context ?? null,
+      compacting: Boolean(s.compacting),
+      agents: s.agents ? s.agents.size : 0,
+      failure: s.failure || null, // what broke, until it works again
+      milestone: s.milestone || null, // the last commit, push or pull request of the turn
+      work: s.work && s.work.files.size ? { files: s.work.files.size, added: s.work.added, removed: s.work.removed } : null,
+      said: s.state === 'done' ? s.said || null : null, // the agent's last words
+      model: s.model || null,
+      cost: s.cost ?? null,
     };
   }
 
@@ -132,6 +140,26 @@ function createSessions({ now = Date.now } = {}) {
     // riichi can miss on green tests, and tests from a conversation that
     // does not own the riichi play no riichi at all.
     if (signal.kind === 'test-end' && !signal.cut) s.lastTest = { passed: signal.passed ?? null, summary: signal.summary || null, at: now() };
+    if (signal.model) s.model = signal.model;
+    if (signal.kind === 'turn-start') {
+      s.work = null;
+      s.milestone = null;
+      s.failure = null;
+    }
+    if (signal.change) {
+      s.work ||= { files: new Set(), added: 0, removed: 0 };
+      s.work.files.add(signal.change.file);
+      s.work.added += signal.change.added;
+      s.work.removed += signal.change.removed;
+    }
+    if (signal.milestone) s.milestone = signal.milestone;
+    if (signal.failure) s.failure = { key: signal.key, text: signal.failure };
+    else if (s.failure && s.failure.key === signal.key && ['tool-done', 'test-end'].includes(signal.kind)) s.failure = null;
+    if (signal.kind === 'turn-end') s.said = signal.said || null;
+    if (signal.kind === 'agent-start') (s.agents ||= new Set()).add(signal.agent);
+    if (signal.kind === 'agent-stop' && s.agents) s.agents.delete(signal.agent);
+    if (TURN_OVER.has(signal.kind) && !signal.background) s.agents = null;
+    s.compacting = signal.kind === 'compact-start' || (s.compacting && signal.kind === 'agent-stop');
     if (signal.kind === 'session-end') map.delete(s.id); // its line goes away
     if (signal.check) s.lastCheck = { ...signal.check, at: now() };
     s.lastAt = now();
@@ -155,13 +183,29 @@ function createSessions({ now = Date.now } = {}) {
     return true;
   }
 
+  // What the status line knows and the hooks do not.
+  function setMeta(id, { title, cost } = {}) {
+    const s = map.get(id);
+    if (!s) return false;
+    const before = JSON.stringify([s.title, s.cost]);
+    if (typeof title === 'string' && title.trim()) s.title = title.trim().slice(0, 60);
+    s.cost = Number.isFinite(cost) && cost >= 0 ? Math.round(cost * 100) / 100 : null;
+    return JSON.stringify([s.title, s.cost]) !== before;
+  }
+
+  // Whoever needs you comes first, longest wait on top; then what broke, who
+  // is working and who finished, each by who acted last.
+  const rank = (s) => (s.state === 'waiting' ? 0 : s.state === 'error' ? 1 : BUSY.has(s.state) ? 2 : 3);
+  const order = (a, b) => rank(a) - rank(b) || (a.state === 'waiting' ? (a.waitingSince || 0) - (b.waitingSince || 0) : 0);
+
   return {
     note,
+    setMeta,
     busy,
     setContext,
     silentIds: () => [...map.values()].map(summary).filter((s) => s.silent).map((s) => s.id).sort().join(','),
     find: (id) => map.get(id) || null,
-    list: () => [...map.values()].sort((a, b) => b.lastAt - a.lastAt || b.seq - a.seq).map(summary),
+    list: () => [...map.values()].sort((a, b) => b.lastAt - a.lastAt || b.seq - a.seq).map(summary).sort(order),
     summary,
   };
 }

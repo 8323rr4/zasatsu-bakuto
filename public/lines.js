@@ -33,6 +33,12 @@
     return { result: c.passed ? 'pass' : 'fail', text: `${name} ${c.passed ? '✓' : '✗'}`, key: c.passed ? 'checkPassed' : 'checkFailed' };
   }
 
+  // What the turn has changed so far: files, lines added and removed.
+  const workChip = (w) => ({ result: 'work', text: `${w.files}📄 +${w.added} −${w.removed}`, key: 'workTip' });
+  const MILESTONES = { commit: '⎇', push: '⇪', pr: '⇄', merge: '⇉' };
+  const milestoneChip = (m) => ({ result: 'work', text: `${MILESTONES[m.type] || '•'} ${m.type === 'pr' ? m.text : m.type}`, key: 'milestoneTip', more: m.text });
+  const agentsChip = (n) => ({ result: 'work', text: `👥${n}`, key: 'agentsTip' });
+
   function contextChip(pct) {
     return { result: pct >= CONTEXT_WARN ? 'fail' : 'unknown', text: `ctx ${pct}%`, key: 'contextTip' };
   }
@@ -42,9 +48,22 @@
     const out = [];
     if (s.lastTest) out.push(testChip(s.lastTest));
     if (s.lastCheck) out.push(checkChip(s.lastCheck));
-    if (s.context != null && s.context >= CONTEXT_SHOW) out.push(contextChip(s.context));
+    if (s.compacting) out.push({ result: 'work', text: 'ctx ⟳', key: 'compactTip' });
+    else if (s.context != null && s.context >= CONTEXT_SHOW) out.push(contextChip(s.context));
+    if (s.agents) out.push(agentsChip(s.agents));
+    if (s.work) out.push(workChip(s.work));
+    if (s.milestone) out.push(milestoneChip(s.milestone));
     return out;
   }
 
-  window.DomainLines = { elapsed, minutesSince, testChip, checkChip, contextChip, chips, CONTEXT_SHOW, CONTEXT_WARN };
+  // The words of a line, most useful first: what it asks or why it stopped,
+  // what the agent said at the end, what broke, or the last action.
+  function words(s) {
+    if (s.asks) return s.asks;
+    if (s.said) return s.said;
+    if (s.failure) return `✗ ${s.failure.text}`;
+    return s.detail || '';
+  }
+
+  window.DomainLines = { words, elapsed, minutesSince, testChip, checkChip, contextChip, chips, CONTEXT_SHOW, CONTEXT_WARN };
 })();

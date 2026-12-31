@@ -362,7 +362,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   // How a turn ended: on its own, by an error or a usage limit, or by you.
   function turnOver(signal) {
     turnActive = false;
-    const how = { 'turn-error': signal.reason || 'error', interrupted: 'interrupted' }[signal.kind] || null;
+    const how = { 'turn-error': signal.reason || 'error', interrupted: 'interrupted', 'session-end': 'interrupted' }[signal.kind] || null;
     return event('turn-end', { how, detail: signal.detail, background: signal.background || 0 });
   }
 

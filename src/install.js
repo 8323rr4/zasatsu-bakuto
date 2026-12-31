@@ -22,7 +22,11 @@ const EVENTS = {
   Notification: null,
   Stop: null,
   SessionEnd: '1.0.85',
+  SubagentStop: '1.0.41',
+  PreCompact: '1.0.48',
+  SubagentStart: '2.0.43',
   PermissionRequest: '2.0.45',
+  PostCompact: '2.1.76',
   StopFailure: '2.1.78',
   Interrupt: '2.1.335',
 };

@@ -44,7 +44,9 @@ const DEFAULTS = {
   jackpot: 'full', // full | compact | off: the 大当たり screen
   idleDim: true,
   onTop: true, // keep the machine above every other window
-  notify: true, // a system notification when an agent needs you while the machine is discreet or hidden
+  notify: true, // system notifications: an agent needs you, stopped, or went silent
+  notifyWhen: 'hidden', // hidden: only while the machine is discreet or hidden · always
+  notifyDone: 'long', // a turn that ended: off | long (it ran a minute or more) | all
   muted: false,
   discreet: false, // one switch for work: mini, silent, nothing full screen
   show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, usage: true },
@@ -63,6 +65,8 @@ const ENUMS = {
   motion: ['auto', 'full', 'reduced'],
   layout: ['normal', 'compact', 'mini'],
   machines: ['shared', 'each'],
+  notifyWhen: ['hidden', 'always'],
+  notifyDone: ['off', 'long', 'all'],
 };
 const RANGES = { scale: [0.3, 2], opacity: [0.3, 1], volume: [0, 1] };
 

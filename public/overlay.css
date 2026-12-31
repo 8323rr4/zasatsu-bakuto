@@ -1676,6 +1676,11 @@ body.layout-mini .riichi-result .tr { font-size: 7px; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .conv .act:empty { display: none; }
+.conv .act-row { grid-column: 2 / -1; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.conv .act-row .act { flex: 1 1 auto; }
+.conv .act.bad { color: #ffb0b0; opacity: 1; }
+.conv .chk[data-result="work"] { color: #cfc3dc; background: rgba(255, 255, 255, .08); font-weight: 600; }
+.conv .model { display: inline; margin-left: 5px; font-size: 9px; letter-spacing: 0; opacity: .8; }
 /* Real results, never hidden by the show: last tests, last build/lint/type
    check, and how full the context is. */
 .conv .checks { grid-row: 1; grid-column: 5; display: flex; gap: 3px; }
@@ -1690,7 +1695,7 @@ body.layout-mini .riichi-result .tr { font-size: 7px; }
 .conv[data-state="riichi"] .st { color: var(--hot); }
 .conv[data-state="waiting"] .st { color: var(--cyan); }
 .conv[data-state="round"] .st { color: var(--gold); }
-.conv[data-state="idle"], .conv[data-state="done"] { opacity: .6; }
+.conv[data-state="idle"], .conv[data-state="done"] { background: rgba(255, 255, 255, .02); }
 .conv[data-state="idle"] .st, .conv[data-state="done"] .st { color: var(--muted); }
 .conv[data-state="working"] .dot { animation: sess-pulse 1.6s ease-in-out infinite; }
 .conv[data-state="riichi"] .dot { box-shadow: 0 0 0 2px var(--hot), 0 0 8px var(--hot); animation: sess-pulse .5s ease-in-out infinite; }
@@ -1701,13 +1706,13 @@ body.reduce .conv .dot { animation: none; }
 /* Compact: one row per conversation, no last action */
 body.layout-compact .conv-lines { gap: 2px; margin-bottom: 6px; }
 body.layout-compact .conv { padding: 2px 6px; font-size: 10px; }
-body.layout-compact .conv .act { display: none; }
+body.layout-compact .conv .act-row { display: none; }
 /* Mini: dot, project and state only */
 body.layout-mini .conv-lines { gap: 2px; margin-bottom: 5px; }
 body.layout-mini .conv { grid-template-columns: 9px minmax(0, 1fr) auto auto; padding: 2px 5px; font-size: 10px; }
 body.layout-mini .conv .checks { grid-column: 4; }
 body.layout-mini .conv .chk:not(:first-child) { display: none; }
-body.layout-mini .conv .title, body.layout-mini .conv .act { display: none; }
+body.layout-mini .conv .title, body.layout-mini .conv .act-row { display: none; }
 body.layout-mini .conv .name { max-width: none; }
 /* A line that opens its conversation in the Claude app */
 .conv.linked { cursor: pointer; pointer-events: auto; }
@@ -1833,3 +1838,5 @@ body.layout-mini .calls .why { justify-self: start; }
 }
 @keyframes rewind { 0% { transform: translateX(0); filter: none; } 50% { filter: invert(1) hue-rotate(180deg); } 100% { transform: translateX(-6px); filter: none; } }
 body.reduce .lcd.rewind .reels, body.reduce .lcd.rewind .scene.stage { animation: none; }
+
+.ticker.bad { color: #ffb0b0; }

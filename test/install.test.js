@@ -31,7 +31,7 @@ test('install keeps other settings and hooks, and is idempotent', () => {
   const settings = read(file);
   assert.equal(settings.model, 'opus');
   assert.equal(settings.hooks.PostToolUse[0].hooks[0].command, 'prettier --write');
-  assert.equal(feverCount(settings), 11);
+  assert.equal(feverCount(settings), 15);
   assert.equal(settings.hooks.Stop[0].matcher, undefined);
   assert.equal(settings.hooks.PreToolUse[0].matcher, '*');
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].async, true);
@@ -41,14 +41,14 @@ test('install keeps other settings and hooks, and is idempotent', () => {
 test('uninstall removes only our hooks', () => {
   const file = tempSettings(existing);
   install({ settingsPath: file, version: '2.1.340' });
-  assert.equal(uninstall({ settingsPath: file }).removed, 11);
+  assert.equal(uninstall({ settingsPath: file }).removed, 15);
   assert.deepEqual(read(file), existing);
 });
 
 test('install creates a missing settings file', () => {
   const file = tempSettings();
   install({ settingsPath: file, version: '2.1.340' });
-  assert.equal(feverCount(read(file)), 11);
+  assert.equal(feverCount(read(file)), 15);
 });
 
 test('install refuses to touch invalid JSON', () => {
@@ -64,8 +64,8 @@ test('hooks from before the rename (--agent-fever) are replaced, not doubled', (
   install({ settingsPath: file, version: '2.1.340' });
   const all = Object.values(read(file).hooks).flat().flatMap((g) => g.hooks);
   assert.equal(all.filter((h) => h.command.includes('--agent-fever')).length, 0);
-  assert.equal(feverCount(read(file)), 11);
-  assert.equal(uninstall({ settingsPath: file }).removed, 11);
+  assert.equal(feverCount(read(file)), 15);
+  assert.equal(uninstall({ settingsPath: file }).removed, 15);
   assert.equal(read(file).hooks, undefined);
 });
 
@@ -82,7 +82,7 @@ test('status tells whether the hooks are there and still point at real files', (
   assert.equal(inspect({ settingsPath: file, version: '2.1.340' }).hooks, 0);
   install({ settingsPath: file, version: '2.1.340' });
   const ok = inspect({ settingsPath: file, version: '2.1.340' });
-  assert.deepEqual([ok.hooks, ok.expected, ok.statusLine, ok.missing.length, ok.legacy], [11, 11, true, 0, 0]);
+  assert.deepEqual([ok.hooks, ok.expected, ok.statusLine, ok.missing.length, ok.legacy], [15, 15, true, 0, 0]);
   const moved = read(file);
   for (const groups of Object.values(moved.hooks)) for (const g of groups) for (const h of g.hooks) h.command = h.command.replace(/node "[^"]+"/, 'node "/gone/src/hook.js"');
   fs.writeFileSync(file, JSON.stringify(moved));
