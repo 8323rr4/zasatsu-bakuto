@@ -14,6 +14,7 @@
     return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
   }
 
+  const ACTING = /^(?:Edit|Write|MultiEdit|NotebookEdit) /; // it is changing files
   const minutesSince = (at, now) => Math.max(1, Math.floor((now - at) / 60000));
 
   // Each chip: { result: pass | fail | unknown, text, key (i18n tooltip) }.
@@ -34,7 +35,7 @@
   }
 
   // What the turn has changed so far: files, lines added and removed.
-  const workChip = (w) => ({ result: 'work', text: `${w.files}📄 +${w.added} −${w.removed}`, key: 'workTip' });
+  const workChip = (w) => ({ result: 'work', text: `${w.files}📄${w.added || w.removed ? ` +${w.added} −${w.removed}` : ''}`, key: 'workTip' });
   const MILESTONES = { commit: '⎇', push: '⇪', pr: '⇄', merge: '⇉' };
   const milestoneChip = (m) => ({ result: 'work', text: `${MILESTONES[m.type] || '•'} ${m.type === 'pr' ? m.text : m.type}`, key: 'milestoneTip', more: m.text });
   const agentsChip = (n) => ({ result: 'work', text: `👥${n}`, key: 'agentsTip' });
@@ -61,8 +62,10 @@
   function words(s) {
     if (s.asks) return s.asks;
     if (s.said) return s.said;
-    if (s.failure) return `✗ ${s.failure.text}`;
-    return s.detail || '';
+    const broke = s.failure ? `✗ ${s.failure.text}` : '';
+    // Fixing it already: what it does now, then what is still broken.
+    if (broke && s.failure.stays && s.detail && ACTING.test(s.detail)) return `${s.detail} · ${broke}`;
+    return broke || s.detail || '';
   }
 
   window.DomainLines = { words, elapsed, minutesSince, testChip, checkChip, contextChip, chips, CONTEXT_SHOW, CONTEXT_WARN };

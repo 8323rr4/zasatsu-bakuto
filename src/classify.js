@@ -6,7 +6,7 @@
 
 const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind } = require('./commands');
 const { firstFailedTest, firstError, milestone, changeOf, lastWords, modelName } = require('./reading');
-const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
+const { responseText, judgeTestOutput, judgeCheckOutput, testSummary, withoutTheRest } = require('./results');
 
 // Tools that stop the agent until you answer, whatever the permission mode.
 const ASKING_TOOLS = { AskUserQuestion: 'question', ExitPlanMode: 'plan' };
@@ -117,14 +117,17 @@ function shellResult(base, payload, failed) {
   if (run.kind === 'test') {
     const summary = testSummary(text);
     let passed = judgeTestOutput(text, !failed && !run.masked);
+    if (failed && run.followed && summary) passed = judgeTestOutput(withoutTheRest(text));
     // Failed, with nothing from the tests in it: red, unless something
     // before them in the chain (`npm run build && npm test`) may have failed.
-    if (failed && passed !== false) passed = false;
+    else if (failed && passed !== false) passed = false;
     if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
     if (cut) passed = null;
     return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail, failure: passed === false ? firstFailedTest(text) || firstError(text) : null };
   }
-  let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind) : true;
+  let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
+  // `npm run build && deploy`: only the output says which of the two broke.
+  if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) passed = judgeCheckOutput(withoutTheRest(text), 'build');
   if (cut) passed = null;
   return { ...plainSignal, check: { type: run.kind, passed }, failure: passed === false ? firstError(text) : null, milestone: failed ? null : milestone(String(input.command || ''), text) };
 }
@@ -146,6 +149,8 @@ function classify(payload) {
     title: conversationTitle(payload),
     tool: payload.tool_name || null,
     model: payload.agent_id ? null : modelName(payload.model), // not a subagent's
+    agentId: payload.agent_id ? String(payload.agent_id) : null, // a subagent, or null for the conversation itself
+    call: payload.tool_name ? `${payload.tool_name}:${JSON.stringify(payload.tool_input || {}).slice(0, 2000)}` : null, // which call this is about
     ranMs: Number.isFinite(payload.duration_ms) ? payload.duration_ms : 0, // without the time spent waiting for you
   };
   const input = payload.tool_input || {};

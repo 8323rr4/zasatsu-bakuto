@@ -16,6 +16,12 @@
     return { type: 'usage', usage: { session: { used: 38, resetsAt: now + 2 * 3600 + 14 * 60 }, week: { used: 61, resetsAt: now + 3 * 86400 }, at: Date.now() } };
   }
 
+  // The demo counts for nobody, so the day line gets sample numbers too.
+  function sampleDay() {
+    const day = { turns: 6, tools: 84, toolFails: 5, testsGreen: 9, testsRed: 3, checksGreen: 4, checksRed: 1, calls: 3, waitMs: 420000, waits: 3, fixes: 3, commits: 2, jackpots: 1 };
+    return { type: 'day', today: day, week: { ...day, testsGreen: 41, testsRed: 12, fixes: 11, commits: 13, waitMs: 2940000 }, next: { id: 'fix10', have: 7, target: 10, at: null }, done: 6, total: 15 };
+  }
+
   // The recording keeps absolute times (turn start, end of the 4:11 round);
   // shift them so they fall on today's clock.
   let base = 0;
@@ -54,6 +60,7 @@
       ready.then(() => {
         deliver(recording[0].data);
         deliver(sampleUsage());
+        deliver(sampleDay());
         setTimeout(play, 900);
       });
     }
@@ -70,6 +77,7 @@
   window.fetch = function (url, opts) {
     const u = String(url);
     if (u === '/demo') { play(); return ok(); }
+    if (u.startsWith('/window')) return ok(); // no data page here
     if (u.startsWith('/')) return Promise.resolve(new Response('', { status: 404 }));
     return realFetch(url, opts);
   };

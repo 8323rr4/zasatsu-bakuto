@@ -14,7 +14,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const PUBLIC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'docs', 'maquina');
-const FILES = ['overlay.css', 'overlay.js', 'i18n.js', 'lines.js', 'scenes.js', 'music.js', 'scenes.css', 'domain-sign.svg', 'hand-sign.svg', 'app-icon.png', 'fonts.css'];
+const FILES = ['overlay.css', 'overlay.js', 'i18n.js', 'lines.js', 'scenes.js', 'music.js', 'scenes.css', 'domain-sign.svg', 'app-icon.png', 'fonts.css'];
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const name of FILES) fs.copyFileSync(path.join(PUBLIC, name), path.join(OUT, name));

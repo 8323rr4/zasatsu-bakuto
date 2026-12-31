@@ -290,7 +290,7 @@ function createDomainServer({
     if (!signal) return [];
     const startedAt = (sessions.find(signal.session) || {}).turnStartedAt;
     const { session, events } = machine.handle(signal);
-    if (signal.kind !== 'attention') release(session.id);
+    if (signal.kind !== 'attention' && !session.beside) release(session.id);
     // A repeated call for you, or a reminder, moves nothing.
     const quiet = session.repeat || QUIET.has(signal.kind);
     const own = each.handle(quiet ? { ...signal, kind: 'quiet' } : signal, session, sessions);

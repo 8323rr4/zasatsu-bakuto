@@ -5,6 +5,7 @@
 // committed, how much changed, and what the agent said when it finished.
 
 const { plain, withoutPassingLines } = require('./results');
+const { commandsIn } = require('./commands');
 
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const clean = (text) => text.replace(/\s+/g, ' ').trim();
@@ -47,11 +48,15 @@ function firstError(raw) {
 }
 
 // git commit, git push and gh pr create that worked.
-function milestone(command, raw) {
+function milestone(line, raw) {
   const text = plain(raw);
+  // Quoted text is no command: git commit -m "explain git push".
+  const command = commandsIn(line).map((c) => c.command).join('\n');
+  // Behind a pipe the exit code says nothing, so read what git and gh said.
+  if (/^(?:error: |fatal: |GraphQL: |X |HTTP [45]\d\d)|^\s*! \[|\bfailed to push\b|\bnot mergeable\b|^pull request create failed/m.test(text)) return null;
   if (/\bgh\s+pr\s+create\b/.test(command)) {
     const m = text.match(/\/pull\/(\d+)\b/);
-    return { type: 'pr', text: m ? `PR #${m[1]}` : 'PR' };
+    return m ? { type: 'pr', text: `PR #${m[1]}` } : null; // gh always prints its address
   }
   if (/\bgh\s+pr\s+merge\b/.test(command)) return { type: 'merge', text: 'merge' };
   if (/\bgit\s+(?:-\S+\s+\S+\s+)*push\b/.test(command)) {

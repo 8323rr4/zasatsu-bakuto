@@ -67,26 +67,40 @@ function testSummary(raw) {
   const phpunitOk = last(text, /^OK \((\d+) tests?,/gm);
   if (phpunitOk !== null) return count(phpunitOk, 0);
 
-  const body = withoutPassingLines(text);
-  const first = (...res) => res.reduce((found, re) => found ?? last(body, re), null);
-  const passed = first(/(?:^|[^\w.])(\d+)\s+(?:passed|passing)\b/gi, /\bPassed:\s*(\d+)/g, /^[#ℹ]\s*pass (\d+)/gm, /^\s*(\d+) pass$/gm);
-  const failed = first(/(?:^|[^\w.])(\d+)\s+(?:failed|failing)\b/gi, /\bFailed:\s*(\d+)/g, /^[#ℹ]\s*fail (\d+)/gm, /^\s*(\d+) fail$/gm);
+  // "2 failed requests" in a log is no result: a count only counts on a line
+  // that reads like a runner's own summary.
+  const lines = withoutPassingLines(text).split('\n');
+  const summary = lines.filter((line) => SUMMARY_LINE.test(line)).join('\n');
+  const labelled = lines.filter((line) => /\bPassed:/i.test(line) && /\bFailed:/i.test(line)).join('\n');
+  const first = (...found) => found.reduce((a, b) => a ?? b, null);
+  const passed = first(last(summary, /(?:^|[^\w.])(\d+)\s+(?:passed|passing)\b/gi), last(labelled, /\bPassed:\s*(\d+)/gi), last(text, /^[#ℹ]\s*pass (\d+)/gm), last(text, /^\s*(\d+) pass$/gm));
+  let failed = first(last(summary, /(?:^|[^\w.])(\d+)\s+(?:failed|failing)\b/gi), last(labelled, /\bFailed:\s*(\d+)/gi), last(text, /^[#ℹ]\s*fail (\d+)/gm), last(text, /^\s*(\d+) fail$/gm));
+  // pytest counts what could not even start apart: "5 passed, 1 error".
+  const errors = last(summary, /[,=]\s*(\d+) errors?\b(?=\s*(?:in \d|,|=|$))/gim);
+  if (errors) failed = (failed || 0) + errors;
   return passed === null && failed === null ? null : count(passed, failed);
 }
+const COUNT = String.raw`\d+\s+(?:passed|passing|failed|failing|errors?|skipped|total|todo|pending|flaky|warnings?|deselected|xfailed|xpassed)(?=\s*(?:$|[,|;:(=<\[]|in\s|\d|tests?\b|specs?\b|and\b))`;
+const SUMMARY_LINE = new RegExp(String.raw`^[\s=>│|✓✔✗✖×●•-]*(?:(?:Tests?|Test Files|Test Suites|Summary)\b[^\d]{0,24}(?:[\d.]+s\]\s*)?(?:\d+ tests? run:\s*)?|(?:ok|FAILED)\s*\|\s*)?${COUNT}`, 'i');
 
 // Only outside lines that name a passing test. FAIL counts at the start of a
 // line (jest, go, pytest, unittest).
 const TEST_FAILED = [
+  /^\s*Test suite failed to run/m,
   /^\s*(--- )?FAIL(ED)?\b/m,
   /^\s*Failed!\s/m,
   /\bBUILD FAIL(URE|ED)\b/,
-  /^Traceback \(most recent call last\)/m,
   /^npm (ERR!|error)/m,
-  /^error(\[E\d+\])?:/m,
   /\btest result: FAILED/,
   /^not ok\b/m,
-  /^\s*[1-9]\d*\s+(errors?|failures?)\b/im,
   /^Exit code [1-9]/m,
+];
+// These also turn up in what a passing test prints, so a count of passed
+// tests with none failed says more.
+const MAYBE_FAILED = [
+  /^Traceback \(most recent call last\)/m,
+  /^error(\[E\d+\])?:/m,
+  /^\s*[1-9]\d*\s+(errors?|failures?)\b/im,
 ];
 const TEST_PASSED = [/^\s*PASS\b/m, /^ok\s+\S+/m, /^OK( \(|$)/m, /\ball tests passed\b/i, /^\s*Passed!\s/m, /\bBUILD SUCCESS(FUL)?\b/];
 
@@ -100,10 +114,13 @@ function judgeTestOutput(raw, exitOk = false) {
   const body = withoutPassingLines(text);
   if (TEST_FAILED.some((re) => re.test(body))) return false;
   if (counted && counted.passed > 0) return true;
+  if (MAYBE_FAILED.some((re) => re.test(body))) return false;
   return TEST_PASSED.some((re) => re.test(text)) ? true : null;
 }
 
 const CHECK_FAILED = [
+  /^\s*ERROR\s+run failed\b/m, // turbo
+  /^\s*Failed:\s+\S+#\S+/m,
   /\berror TS\d+:/,
   /\bFound [1-9]\d* errors?\b/i,
   /✖ \d+ problems? \((?!0 errors)/,
@@ -124,12 +141,20 @@ const CHECK_PASSED = [
   /\bbuilt in \d/i, /\bCompiled successfully\b/i, /\bBuild succeeded\b/i, /^\s*Finished\b.*\btarget\(s\)/m, /\bcompiled (successfully|with \d+ warnings?)\b/i,
 ];
 
+// The rest of the chain failed, not this: `npm test && git push`. Its exit
+// code and git's own complaints say nothing about the tests or the build.
+const withoutTheRest = (raw) => plain(raw)
+  .split('\n')
+  .filter((line) => !/^(?:Exit code \d+|error: (?:failed to push|src refspec|pathspec)|fatal:|remote:|hint:|To \S+$|\s*! \[)/.test(line))
+  .join('\n');
+
 // tsc, eslint and the like print nothing when all is well.
-function judgeCheckOutput(raw, type) {
+function judgeCheckOutput(raw, type, filtered = false) {
   const text = plain(raw).trim();
+  if (filtered && !text) return null;
   if (CHECK_FAILED.some((re) => re.test(text))) return false;
   if (CHECK_PASSED.some((re) => re.test(text))) return true;
   return !text && type !== 'build' ? true : null;
 }
 
-module.exports = { responseText, judgeTestOutput, judgeCheckOutput, testSummary, plain, withoutPassingLines, MAX_OUTPUT };
+module.exports = { responseText, judgeTestOutput, judgeCheckOutput, testSummary, withoutTheRest, plain, withoutPassingLines, MAX_OUTPUT };

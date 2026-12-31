@@ -43,6 +43,12 @@ const TURN_OVER = new Set(['turn-end', 'turn-error', 'interrupted', 'session-end
 // after about 6 s. Once we have seen it do so, a prompt that is not repeated
 // was answered: the line goes back to work instead of waiting for the tool.
 const CONFIRM_MS = 10 * 1000;
+// A permission is still open while other work goes on beside it (a subagent,
+// tools running at once). It is answered when that very call ends, when a new
+// message or the end of the turn says so, or when the same agent starts its
+// next call; one that starts within this time was sent along with the first.
+const ALONGSIDE_MS = 1500;
+const TOOL_KINDS = new Set(['tool-start', 'test-start', 'check-start', 'tool-done', 'tool-fail', 'test-end']);
 const BUSY = new Set(['working', 'riichi', 'waiting']);
 
 function createSessions({ now = Date.now } = {}) {
@@ -90,6 +96,14 @@ function createSessions({ now = Date.now } = {}) {
     return (s.state === 'working' || s.state === 'riichi') && now() - s.lastAt >= SILENT_MS;
   }
 
+  // Work that goes on while a permission waits for you: it answers nothing.
+  function isBeside(s, signal) {
+    if (s.state !== 'waiting' || !s.askedBy || !TOOL_KINDS.has(signal.kind)) return false;
+    if (signal.call === s.askedBy.call) return false;
+    if ((signal.agentId || null) !== s.askedBy.agent) return true;
+    return !/-start$/.test(signal.kind) || now() - s.askedBy.at < ALONGSIDE_MS;
+  }
+
   // Records what a conversation just did and returns it.
   function note(signal) {
     let s = map.get(signal.session);
@@ -99,9 +113,10 @@ function createSessions({ now = Date.now } = {}) {
     }
     if (signal.label) s.label = signal.label;
     if (signal.title) s.title = signal.title;
+    const beside = isBeside(s, signal);
     // How long the agent sat waiting for you: from "your turn" (a permission
     // or a question) or the end of its turn, to when it works again.
-    const working = STATE_BY_KIND[signal.kind] === 'working' || STATE_BY_KIND[signal.kind] === 'riichi';
+    const working = !beside && (STATE_BY_KIND[signal.kind] === 'working' || STATE_BY_KIND[signal.kind] === 'riichi');
     s.waited = 0;
     s.repeat = false;
     if (signal.kind === 'attention') {
@@ -110,6 +125,8 @@ function createSessions({ now = Date.now } = {}) {
       s.repeat = s.state === 'waiting' && (signal.confirmed || (s.why === signal.reason && s.asks === signal.detail));
       s.confirmed = Boolean(signal.confirmed);
       if (!s.repeat) s.asked = signal.ask ? now() : null;
+      if (signal.ask && signal.call) s.askedBy = { call: signal.call, agent: signal.agentId || null, at: now() };
+      else if (!s.repeat && !signal.confirmed) s.askedBy = null;
       if (!s.repeat || !s.asks) {
         s.why = signal.reason || 'question';
         s.asks = signal.detail || null;
@@ -129,7 +146,8 @@ function createSessions({ now = Date.now } = {}) {
     if ((signal.kind === 'attention' || TURN_OVER.has(signal.kind)) && !s.waitingSince) s.waitingSince = now();
     if (signal.kind === 'turn-start' || (!s.turnStartedAt && STATE_BY_KIND[signal.kind] === 'working')) s.turnStartedAt = now();
     if (TURN_OVER.has(signal.kind)) s.turnStartedAt = null;
-    if (STATE_BY_KIND[signal.kind]) s.state = STATE_BY_KIND[signal.kind];
+    s.beside = beside;
+    if (STATE_BY_KIND[signal.kind] && !beside) s.state = STATE_BY_KIND[signal.kind];
     // "Still waiting for your input": the turn is over, even if its end was missed.
     if (signal.kind === 'idle' && BUSY.has(s.state)) {
       s.state = 'done';
@@ -153,8 +171,10 @@ function createSessions({ now = Date.now } = {}) {
       s.work.removed += signal.change.removed;
     }
     if (signal.milestone) s.milestone = signal.milestone;
-    if (signal.failure) s.failure = { key: signal.key, text: signal.failure };
-    else if (s.failure && s.failure.key === signal.key && ['tool-done', 'test-end'].includes(signal.kind)) s.failure = null;
+    // Broken tests and builds stay in sight until they pass; any other error
+    // goes away as soon as the agent moves on.
+    if (signal.failure) s.failure = { key: signal.key, text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
+    else if (s.failure && (s.failure.key === signal.key ? ['tool-done', 'test-end'].includes(signal.kind) : !s.failure.stays && TOOL_KINDS.has(signal.kind))) s.failure = null;
     if (signal.kind === 'turn-end') s.said = signal.said || null;
     if (signal.kind === 'agent-start') (s.agents ||= new Set()).add(signal.agent);
     if (signal.kind === 'agent-stop' && s.agents) s.agents.delete(signal.agent);

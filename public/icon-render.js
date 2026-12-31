@@ -1,5 +1,5 @@
-// The app icon: Hakari's Domain Expansion hand sign (public/hand-sign.svg,
-// vectorised from a drawing) on the dark violet of the domain.
+// The app icon: a hand sign drawn for this project (public/domain-sign.svg,
+// see scripts/draw-sign.js) on the dark violet of the domain.
 // `npm run icon` renders it to public/app-icon.png, which the tray, windows
 // and pages use.
 (() => {
@@ -29,12 +29,13 @@
     ctx.save();
     ctx.shadowColor = 'rgba(255, 236, 200, 0.55)';
     ctx.shadowBlur = 5;
-    ctx.drawImage(hands, 5, 4.6, 54, 54.6);
+    ctx.clip(); // the sleeves run off the tile
+    ctx.drawImage(hands, -2, 0, 68, 64.6);
     ctx.restore();
   }
 
   window.renderIcon = async (size = 256) => {
-    const hands = await loadImage('hand-sign.svg');
+    const hands = await loadImage('domain-sign.svg');
     const canvas = document.getElementById('c');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');

@@ -179,3 +179,6 @@ body.reduce .stage .weather { animation: none; }
 #intro.on .rules { animation: rules-dump 1.3s cubic-bezier(.5, 0, 1, .6) .9s both; }
 @keyframes rules-dump { to { transform: translateY(-62%); } }
 #intro .rules { overflow: visible; }
+
+/* The ×N stamp leaves the stars in the head readable */
+body:not(.layout-mini) .lcd[data-scene="riichi"] .xstamp { top: 30px; }

@@ -117,6 +117,8 @@ function kindOf(command) {
 //   masked  the exit code of the line is not the exit code of that command:
 //           `npm test | tail`, `npm run build || true`, `tsc; echo done`
 //   chained something before it in an && chain can fail first
+//   followed something after it in the chain can fail: `npm test && git push`
+//   filtered only some lines of its output are shown: `tsc | grep src/foo.ts`
 function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
   const commands = commandsIn(line);
@@ -134,7 +136,11 @@ function readCommand(line) {
     masked = true;
   }
   if (commands[commands.length - 1].then === '&') masked = true;
-  return { kind: kinds[at], masked, chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)) };
+  const after = commands.slice(at + 1);
+  const followed = after.length > 0 && commands[at].then === '&&';
+  // Looking for the errors themselves is no filter: none shown, none there.
+  const filtered = commands[at].then === '|' && after.some((c) => /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(c.command)) && !/\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
+  return { kind: kinds[at], masked, followed, filtered, chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)) };
 }
 
 const isTestCommand = (line) => readCommand(line)?.kind === 'test';

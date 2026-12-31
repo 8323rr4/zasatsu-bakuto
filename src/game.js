@@ -350,8 +350,10 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       addIndicator(kind, color);
       out.push(event('spin', { reels: losingReels(), indicator: { kind, color }, jitanEnded, detail: signal.detail }));
     }
-    const develops = won || guaranteed() || random() < DEVELOP[color];
-    if (develops) out.push(startRiichi('lottery', won || guaranteed(), ODDS[mode] / 0.08, signal.detail));
+    // A jackpot put off by red tests waits for green ones, not for any tool.
+    const sure = !carried && guaranteed();
+    const develops = won || sure || random() < DEVELOP[color];
+    if (develops) out.push(startRiichi('lottery', won || sure, ODDS[mode] / 0.08, signal.detail));
     return out;
   }
 

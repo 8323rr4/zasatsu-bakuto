@@ -476,7 +476,7 @@ footer a{color:var(--mut)}
   <div class="tate-big" aria-hidden="true">坐殺博徒</div>
   <div class="max hero-grid">
     <div>
-      <div class="vol"><span>Vol. 0.2.0</span> Para quem trabalha com Claude Code</div>
+      <div class="vol"><span>Vol. 0.3.0</span> Para quem trabalha com Claude Code</div>
       <h1>
         <span class="row"><span>Pare de</span></span>
         <span class="row"><span>encarar o</span></span>
@@ -625,8 +625,8 @@ footer a{color:var(--mut)}
           <tr><td><span class="t t-j">大当たり</span></td><td><b>Os testes passaram e o sorteio deu certo.</b> Tela cheia, fanfarra e a rodada de 4:11.</td></tr>
           <tr><td><span class="t t-m">ハズレ</span></td><td><b>Os testes falharam, ou passaram e o sorteio não deu.</b> O letreiro diz qual: "Errou, mas os testes passaram".</td></tr>
           <tr><td><span class="pills"><span class="pl ok">✓ 12</span><span class="pl no">✗ 1/12</span><span class="pl ok">build ✓</span></span></td><td><b>O resultado real fica sempre na linha.</b> Testes, build, lint e checagem de tipos, sem depender da sorte.</td></tr>
-          <tr><td><span class="t t-x">×2 ×3 ×4</span></td><td><b>Uma ferramenta falhou e o agente está se recuperando.</b> É o 疑似連: a sequência recomeça e sobe.</td></tr>
-          <tr><td><span class="t t-y"><span class="jp">あなたの番</span></span></td><td><b>O agente está esperando você,</b> com o nome da conversa e um toque de aviso.</td></tr>
+          <tr><td><span class="t t-x">×2 ×3 ×4</span></td><td><b>O agente refez o que tinha falhado.</b> É o 疑似連: a sequência volta e desfaz o dano.</td></tr>
+          <tr><td><span class="t t-y"><span class="jp">あなたの番</span></span></td><td><b>O agente está esperando você,</b> com o nome da conversa, o motivo e o que ele quer fazer. Um clique leva até lá.</td></tr>
           <tr><td><span class="t t-o">sem sinal 6 min</span></td><td><b>Comando longo ou travado?</b> 5 minutos sem evento deixam a linha laranja; depois de 15, ela para de dizer que está trabalhando.</td></tr>
           <tr><td><span class="pills"><span class="pl">ctx 82%</span><span class="pl">⏱ 4m</span></span></td><td><b>Contexto em uso e tempo de turno</b> de cada conversa. Vermelho a partir de 80%.</td></tr>
         </table>
@@ -725,7 +725,7 @@ Hooks: all 7 installed, with the status line (~/.claude/settings.json).</pre>
       <div class="ch-no">景品</div>
       <div>
         <h2>Troque três<br>passos pelo prêmio.</h2>
-        <p class="req" style="color:var(--ink2)">Precisa do <a href="https://nodejs.org">Node.js</a> 20 ou mais novo e do <a href="https://claude.com/claude-code">Claude Code</a>. Sem conta e sem telemetria.</p>
+        <p class="req" style="color:var(--ink2)">Precisa do <a href="https://nodejs.org">Node.js</a> 22.12 ou mais novo e do <a href="https://claude.com/claude-code">Claude Code</a>. Sem conta e sem telemetria.</p>
       </div>
     </div>
     <div class="tickets">
@@ -733,11 +733,8 @@ Hooks: all 7 installed, with the status line (~/.claude/settings.json).</pre>
         <div class="tno"><b>01</b><span>景品券</span></div>
         <h3>Instale</h3>
         <div class="cut"></div>
-        <div class="code"><pre>git clone https://github.com/8323rr4/zasatsu-bakuto.git
-cd zasatsu-bakuto
-npm install
-npm link</pre><button class="copy" type="button">Copiar</button></div>
-        <p>O <code>npm link</code> cria o comando <code>ryoiki</code>. O npm 11 pode pedir para aprovar o Electron: <code>npm install-scripts approve electron</code>.</p>
+        <div class="code"><pre>npm install -g https://github.com/8323rr4/zasatsu-bakuto/archive/refs/heads/main.tar.gz</pre><button class="copy" type="button">Copiar</button></div>
+        <p>Cria o comando <code>ryoiki</code>. Na primeira abertura, ele baixa o Electron (uns 110 MB). Para atualizar, rode de novo.</p>
       </div>
       <div class="ticket rv">
         <div class="tno"><b>02</b><span>景品券</span></div>
@@ -761,6 +758,8 @@ npm link</pre><button class="copy" type="button">Copiar</button></div>
           <tr><td><code>ryoiki tenkai</code></td><td class="jp">領域展開</td><td>Abre o domínio: overlay e ícone na bandeja</td></tr>
           <tr><td><code>ryoiki kaijo</code></td><td class="jp">領域解除</td><td>Fecha o domínio</td></tr>
           <tr><td><code>ryoiki install</code> / <code>uninstall</code></td><td></td><td>Liga ou desliga os hooks do Claude Code (só os deste projeto)</td></tr>
+          <tr><td><code>ryoiki doctor</code></td><td></td><td>Acha o que está errado e conserta</td></tr>
+          <tr><td><code>ryoiki data</code></td><td class="jp">データ</td><td>A semana, os últimos jackpots e as metas</td></tr>
           <tr><td><code>ryoiki demo</code></td><td></td><td>Toca a sessão de exemplo que está nesta página</td></tr>
           <tr><td><code>ryoiki status</code></td><td></td><td>Diz se o domínio está aberto e resume o dia</td></tr>
           <tr><td><code>ryoiki guide</code></td><td class="jp">遊び方</td><td>Abre o guia com glossário</td></tr>

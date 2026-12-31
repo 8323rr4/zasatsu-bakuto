@@ -186,3 +186,77 @@ test('no request brings the server down, and no other site reads it', async () =
     await domain.close();
   }
 });
+
+test('a permission stays on screen while other work goes on beside it', () => {
+  let at = 1e9;
+  const sessions = createSessions({ now: () => at });
+  const note = (event, extra, wait = 100) => {
+    at += wait;
+    return sessions.note(classify(hook(event, extra)));
+  };
+  const state = () => sessions.list()[0].state;
+  const asking = { tool_name: 'Bash', tool_input: { command: 'npm publish' } };
+  const read = { tool_name: 'Read', tool_input: { file_path: 'a.js' }, tool_response: {} };
+  const ask = () => {
+    note('PreToolUse', asking);
+    note('PermissionRequest', asking);
+  };
+  ask();
+  note('PostToolUse', { ...read, agent_id: 'sub1' }, 5000);
+  note('PreToolUse', { ...read, agent_id: 'sub1' }, 5000);
+  assert.equal(state(), 'waiting', 'a subagent answers nothing');
+  note('PostToolUse', read);
+  assert.equal(state(), 'waiting', 'nor does a call sent along with it');
+  assert.equal(sessions.list()[0].asks, '$ npm publish');
+  note('PostToolUse', { ...asking, tool_response: { stdout: '' } });
+  assert.equal(state(), 'working', 'that very call ended: you answered');
+  ask();
+  note('PreToolUse', read, 4000);
+  assert.equal(state(), 'working', 'the agent went on with something else: you said no');
+  ask();
+  note('UserPromptSubmit', { prompt: 'no, wait' });
+  assert.equal(state(), 'working');
+});
+
+test('a jackpot put off by red tests waits for green tests, not for the next tool', () => {
+  const game = createGame({ random: () => 0.9999, saved: { carried: true } }); // the draw itself never wins
+  const signal = (kind, extra) => ({ kind, session: 's', label: 'x', tool: 'Read', key: 'Read:a.js', ...extra });
+  game.handle(signal('turn-start'));
+  for (let i = 0; i < 20; i++) assert.ok(!game.handle(signal('tool-done')).some((e) => e.type === 'riichi' || e.type === 'jackpot'));
+  game.handle(signal('test-start', { key: 'test' }));
+  assert.ok(game.handle(signal('test-end', { key: 'test', passed: true })).some((e) => e.type === 'jackpot'));
+});
+
+test('log lines are not results, and what follows the tests is not the tests', () => {
+  assert.equal(ran('npx jest', 'Retrying 2 failed requests\n2 failed requests recovered\nTests:       5 passed, 5 total').passed, true);
+  assert.equal(ran('npx jest | tail -20', 'error: connection refused (expected)\nTests:       5 passed, 5 total').passed, true);
+  assert.equal(ran('pytest | tail', '===== 5 passed, 1 error in 0.31s =====').passed, false);
+  assert.deepEqual(ran('npx vitest run | tail', ' Test Files  1 failed | 2 passed (3)\n      Tests  1 failed | 11 passed (12)').summary, { passed: 11, failed: 1 });
+  const pushed = broke('npm test && git push', 'Exit code 1\n# pass 12\n# fail 0\nTo github.com:x/y.git\n ! [rejected] main -> main (fetch first)\nerror: failed to push some refs');
+  assert.equal(pushed.passed, true);
+  assert.equal(broke('npm test && git push', 'Exit code 1\n# pass 11\n# fail 1').passed, false);
+  assert.equal(broke('npm run build && git push', 'Exit code 1\n✓ built in 2.1s\n ! [rejected] main -> main\nerror: failed to push some refs').check.passed, true);
+  assert.equal(ran('tsc --noEmit | grep src/foo.ts', '').check.passed, null);
+  assert.equal(ran('tsc --noEmit | grep error', '').check.passed, true);
+  assert.equal(ran('turbo build | tail', ' Tasks:    3 successful, 4 total\nFailed:    web#build\n ERROR  run failed: command  exited (1)').check.passed, false);
+});
+
+test('a rejected push or a pull request that was not made is not announced', () => {
+  assert.equal(ran('git push 2>&1 | tail -3', ' ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs').milestone, null);
+  assert.equal(ran('gh pr create --fill 2>&1 | tail -1', 'pull request create failed: GraphQL: No commits between main and x').milestone, null);
+  assert.equal(ran('git commit -m "docs: explain git push"', '[main 1234567] docs: explain git push').milestone.type, 'commit');
+  assert.equal(ran('git push', '   1234567..89abcde  main -> main').milestone.text, 'main');
+});
+
+test('a small error leaves the line when the agent moves on; broken tests stay until they pass', () => {
+  const sessions = createSessions();
+  sessions.note(broke('ls foo', 'Exit code 2\nls: cannot access foo'));
+  assert.ok(sessions.list()[0].failure);
+  sessions.note(classify(hook('PreToolUse', { tool_name: 'Read', tool_input: { file_path: 'a.js' } })));
+  assert.equal(sessions.list()[0].failure, null);
+  sessions.note(broke('npm test', 'Exit code 1\n✗ sums the cart\n1 failed'));
+  sessions.note(classify(hook('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.js' } })));
+  assert.ok(sessions.list()[0].failure);
+  sessions.note(ran('npm test', '12 passed'));
+  assert.equal(sessions.list()[0].failure, null);
+});

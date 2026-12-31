@@ -8,9 +8,11 @@
 - O resultado real de testes, build e lint aparece sempre na linha da conversa, sem depender da sorte.
 - Cada conversa em andamento tem a sua linha, com o contexto em uso e o tempo de turno.
 - O comando `ryoiki status` resume o dia: turnos, testes, builds e o tempo que os agentes ficaram esperando.
+- Mostra na hora por que o agente chamou (permissão, pergunta, plano, limite de uso, erro) e pode responder permissões, se a pessoa ligar.
+- Tem página de dados com a semana e 15 metas por trabalho que deu certo.
 - Tem modo discreto e pode ser usado em live, como fonte de navegador no OBS.
 - Privacidade: roda em 127.0.0.1, sem conta e sem telemetria.
-- Requisitos: Node.js 20 ou mais novo e Claude Code. Codex CLI, Gemini CLI, Cursor e Aider ainda não têm adaptador pronto.
+- Requisitos: Node.js 22.12 ou mais novo e Claude Code. Codex CLI, Gemini CLI, Cursor e Aider ainda não têm adaptador pronto.
 
 ## Links principais
 

@@ -150,10 +150,10 @@ body.preview {
   background: #000;
   box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #3d2a44, 0 0 0 1px rgba(255,255,255,.06);
 }
-.scene { position: absolute; inset: 0; opacity: 0; transition: opacity .35s ease; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s .35s; }
 .lcd[data-scene="stage"] .scene.stage,
 .lcd[data-scene="riichi"] .scene.riichi,
-.lcd[data-scene="round"] .scene.round { opacity: 1; }
+.lcd[data-scene="round"] .scene.round { opacity: 1; visibility: visible; transition-delay: 0s; }
 
 /* Neutral stage: a station platform at dusk */
 .scene.stage .sky {
@@ -246,60 +246,14 @@ body.preview {
   color: var(--gold);
 }
 .riichi-stars { position: absolute; top: 68px; left: 0; right: 0; text-align: center; font-size: 13px; color: var(--gold); letter-spacing: 3px; }
-.track {
-  position: absolute; left: 12px; right: 12px; bottom: 12px;
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
-  font-size: 10px; font-weight: 700;
-}
-.track .from, .track .to {
-  padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,.12); white-space: nowrap;
-  font-family: var(--font-jp);
-}
-.track .rail { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
-.track .runner {
-  position: absolute; top: 50%; left: 0;
-  translate: -50% -55%;
-  font-size: 18px;
-  transition: left .4s ease;
-  filter: drop-shadow(0 0 6px rgba(255,255,255,.6));
-}
-.lcd[data-scene="riichi"].playing .runner { animation: struggle 2.6s ease-in-out infinite; }
 @keyframes struggle {
   0% { left: 8%; } 50% { left: 78%; } 70% { left: 62%; } 100% { left: 84%; }
 }
-.lcd.won .runner { left: 100% !important; animation: none !important; }
-.lcd.lost .runner { left: 70% !important; animation: none !important; rotate: 90deg; opacity: .6; }
-
-.scene.riichi .train {
-  position: absolute; left: 0; bottom: 34px;
-  width: 220px; height: 34px;
-  border-radius: 6px 14px 4px 4px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 14px, #bfe8ff 14px 30px, transparent 30px 36px) 0 6px / 100% 12px no-repeat,
-    linear-gradient(180deg, #e9e9ee 0 62%, #d6336c 62% 74%, #b8b8c4 74%);
-  box-shadow: 0 4px 10px rgba(0,0,0,.4);
-  translate: -260px 0;
-  opacity: 0;
-}
-.lcd[data-scenario="final"] .train { opacity: 1; }
-.lcd[data-scenario="final"].playing .train { animation: train-pass 3.2s linear infinite; }
-.lcd[data-scenario="final"].won .train,
-.lcd[data-scenario="final"].lost .train { animation: train-pass 1.4s linear 1 forwards; }
 @keyframes train-pass { from { translate: -260px 0; } to { translate: 420px 0; } }
 
 .riichi-name, .riichi-stars { transition: opacity .25s ease; }
 .lcd.won .riichi-name, .lcd.won .riichi-stars,
 .lcd.lost .riichi-name, .lcd.lost .riichi-stars { opacity: 0; }
-.riichi-result {
-  position: absolute; left: 10px; right: 10px; top: 54px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 800;
-  opacity: 0;
-}
-.lcd.won .riichi-result, .lcd.lost .riichi-result { opacity: 1; transition: opacity .3s ease .3s; }
-.lcd.won .riichi-result { color: var(--gold); text-shadow: 0 0 10px rgba(255,210,63,.8); }
-.lcd.lost .riichi-result { color: #c9b8d6; }
 
 /* Jackpot round: unlimited cursed energy */
 .scene.round {
@@ -624,9 +578,9 @@ body.preview {
   background-size: 6px 6px;
 }
 #intro .sfx {
-  position: absolute; right: 8%; top: 4%;
+  position: absolute; right: 3%; top: 2%;
   font-family: var(--font-sfx);
-  font-size: min(22vh, 13vw);
+  font-size: min(16vh, 9.5vw);
   line-height: 1;
   color: var(--ink-black);
   -webkit-text-stroke: 8px var(--paper);
@@ -938,15 +892,6 @@ body.hide-stats .stats { display: none; }
 .riichi-stars { top: 73px; font-size: 10px; letter-spacing: 1px; }
 .riichi-jp { transition: opacity .25s ease; }
 .lcd.won .riichi-jp, .lcd.lost .riichi-jp { opacity: 0; }
-.riichi-result {
-  top: 46px; left: 18px; right: 18px;
-  padding: 4px 8px;
-  background: var(--paper); color: var(--ink-black) !important;
-  border: 2px solid var(--ink-black);
-  text-shadow: none !important;
-  font-size: 11px;
-}
-.lcd.won .riichi-result { box-shadow: 0 0 14px var(--gold); }
 
 /* ---------- Chance up: 夢背景 ---------- */
 .scene.riichi .yume-bg {
@@ -1057,7 +1002,6 @@ body.no-tr .tr { display: none; }
 .indicators small .tr { display: none; }
 .riichi-jp .tr { font-size: 8px; letter-spacing: 1px; color: #f5d9a8; -webkit-text-fill-color: #f5d9a8; }
 .riichi-stars { top: 76px; }
-.riichi-result .tr { font-size: 9px; color: #444; -webkit-text-fill-color: #444; text-shadow: none; margin-top: 1px; }
 .cutin b .tr, .cutin span .tr { font-size: 9px; color: #333; -webkit-text-fill-color: #333; text-shadow: none; }
 .round-label .tr { font-size: 8px; color: #3a0a00; -webkit-text-fill-color: #3a0a00; text-shadow: none; }
 #intro .caption .tr { font-size: .7em; font-weight: 600; color: #333; -webkit-text-fill-color: #333; text-shadow: none; }
@@ -1067,7 +1011,8 @@ body.no-tr .tr { display: none; }
 
 /* Furigana, as on the rule sheet */
 ruby rt { font-family: var(--font-jp); font-weight: 700; letter-spacing: .1em; }
-.title ruby rt { font-size: 7px; color: #ffd1e6; -webkit-text-fill-color: #ffd1e6; }
+.title ruby.jp { position: relative; display: inline-block; padding-top: 8px; line-height: 1.1; }
+.title ruby rt { position: absolute; left: 1px; right: 2px; top: 0; display: block; font-size: 7px; line-height: 8px; letter-spacing: 0; text-align: justify; text-align-last: justify; color: #ffd1e6; -webkit-text-fill-color: #ffd1e6; }
 #intro .tate rt { font-size: .22em; }
 #intro .k2 rt { font-size: .16em; -webkit-text-fill-color: #ffe9a6; }
 
@@ -1137,8 +1082,6 @@ ruby rt { font-family: var(--font-jp); font-weight: 700; letter-spacing: .1em; }
 /* -- Riichi text -- */
 .riichi-jp .tr { font-size: 9px; }
 .riichi-stars { font-size: 11px; }
-.riichi-result { font-size: 12px; }
-.riichi-result .tr { font-size: 10px; }
 
 /* -- Pops: always readable on a bright screen -- */
 .pop { filter: drop-shadow(0 2px 5px rgba(0,0,0,.75)); }
@@ -1262,7 +1205,8 @@ body.reduce #machine.miss, body.reduce #machine.riichi, body.reduce #machine.att
    while the jackpot screen is up (ch. 187) */
 .pop { left: 50%; right: auto; width: max-content; max-width: 86%; translate: -50% -50%; padding: 5px 14px 6px; }
 .pop[data-kind="yume"] { top: 86%; font-size: 22px; }
-body.fever-on #machine { opacity: 0; transition: opacity .3s ease; }
+body.fever-on #machine { background: none; border-color: transparent; box-shadow: none; }
+body.fever-on #machine > :not(.calls) { opacity: 0; transition: opacity .3s ease; }
 .pop[data-kind="yume"] { top: 91%; font-size: 18px; padding: 3px 12px 4px; }
 
 /* =========================================================
@@ -1292,8 +1236,6 @@ body.no-tr .consec .consec-note .ja { display: inline; font-size: 9px; color: #b
 /* Riichi: stars + translation, track ends with translation */
 .riichi-stars .ja, .riichi-stars .tr { display: inline; }
 .riichi-stars .tr { font-size: 9px; margin-left: 6px; color: #f5d9a8; -webkit-text-fill-color: #f5d9a8; }
-.track .from, .track .to { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; }
-.track .from .tr, .track .to .tr { font-size: 8px; color: #e9d7f3; -webkit-text-fill-color: #e9d7f3; text-shadow: none; }
 
 /* Manga SFX with a small scanlation-style translation */
 .gogo { writing-mode: vertical-rl; display: flex; flex-direction: row; align-items: center; gap: 2px; }
@@ -1354,14 +1296,11 @@ body.layout-mini .banner { margin-top: 5px; min-height: 0; }
 body.layout-mini .banner .ja { font-size: 13px; letter-spacing: 1px; }
 body.layout-mini .banner .tr { font-size: 9px; }
 /* Mini riichi: call, scenario name and the reels; no track or SFX */
-body.layout-mini .track, body.layout-mini .gogo, body.layout-mini .riichi-stars,
-body.layout-mini .cutin span, body.layout-mini .scene.round .song { display: none; }
+body.layout-mini .gogo, body.layout-mini .riichi-stars, body.layout-mini .cutin span, body.layout-mini .scene.round .song { display: none; }
 body.layout-mini .riichi-burst { width: 110px; height: 30px; margin-left: -55px; margin-top: -15px; top: 14px; }
 body.layout-mini .riichi-call { font-size: 15px; top: 3px; letter-spacing: 1px; }
 body.layout-mini .riichi-jp { top: 28px; font-size: 10px; padding: 0 5px; }
 body.layout-mini .lcd[data-scene="riichi"] .reels { translate: -50% -18%; scale: .62; }
-body.layout-mini .riichi-result { top: 26px; left: 6px; right: 6px; font-size: 9px; padding: 2px 4px; }
-body.layout-mini .riichi-result .tr { font-size: 8px; }
 body.layout-mini .xstamp { font-size: 14px; top: 3px; right: 4px; }
 body.layout-mini .pop { font-size: 16px; padding: 3px 8px 4px; }
 body.layout-mini .pop .tr { font-size: 8px; }
@@ -1646,7 +1585,6 @@ body.layout-mini .demo-tag .tr { display: inline; font-size: 7px; margin-left: 3
 body.layout-mini .reel .who .tr { display: block; font-size: 6.5px; }
 body.layout-mini .reel { height: 64px; }
 body.layout-mini .reel .num { font-size: 32px; }
-body.layout-mini .riichi-result .tr { font-size: 7px; }
 
 /* =========================================================
    Conversation lines: every conversation playing the machine
@@ -1675,6 +1613,11 @@ body.layout-mini .riichi-result .tr { font-size: 7px; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .conv .act:empty { display: none; }
+.conv .act-row { grid-column: 2 / -1; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.conv .act-row .act { flex: 1 1 auto; }
+.conv .act.bad { color: #ffb0b0; opacity: 1; }
+.conv .chk[data-result="work"] { color: #cfc3dc; background: rgba(255, 255, 255, .08); font-weight: 600; }
+.conv .model { display: inline; margin-left: 5px; font-size: 9px; letter-spacing: 0; opacity: .8; }
 /* Real results, never hidden by the show: last tests, last build/lint/type
    check, and how full the context is. */
 .conv .checks { grid-row: 1; grid-column: 5; display: flex; gap: 3px; }
@@ -1689,7 +1632,7 @@ body.layout-mini .riichi-result .tr { font-size: 7px; }
 .conv[data-state="riichi"] .st { color: var(--hot); }
 .conv[data-state="waiting"] .st { color: var(--cyan); }
 .conv[data-state="round"] .st { color: var(--gold); }
-.conv[data-state="idle"], .conv[data-state="done"] { opacity: .6; }
+.conv[data-state="idle"], .conv[data-state="done"] { background: rgba(255, 255, 255, .02); }
 .conv[data-state="idle"] .st, .conv[data-state="done"] .st { color: var(--muted); }
 .conv[data-state="working"] .dot { animation: sess-pulse 1.6s ease-in-out infinite; }
 .conv[data-state="riichi"] .dot { box-shadow: 0 0 0 2px var(--hot), 0 0 8px var(--hot); animation: sess-pulse .5s ease-in-out infinite; }
@@ -1700,13 +1643,13 @@ body.reduce .conv .dot { animation: none; }
 /* Compact: one row per conversation, no last action */
 body.layout-compact .conv-lines { gap: 2px; margin-bottom: 6px; }
 body.layout-compact .conv { padding: 2px 6px; font-size: 10px; }
-body.layout-compact .conv .act { display: none; }
+body.layout-compact .conv .act-row { display: none; }
 /* Mini: dot, project and state only */
 body.layout-mini .conv-lines { gap: 2px; margin-bottom: 5px; }
 body.layout-mini .conv { grid-template-columns: 9px minmax(0, 1fr) auto auto; padding: 2px 5px; font-size: 10px; }
 body.layout-mini .conv .checks { grid-column: 4; }
 body.layout-mini .conv .chk:not(:first-child) { display: none; }
-body.layout-mini .conv .title, body.layout-mini .conv .act { display: none; }
+body.layout-mini .conv .title, body.layout-mini .conv .act-row { display: none; }
 body.layout-mini .conv .name { max-width: none; }
 /* A line that opens its conversation in the Claude app */
 .conv.linked { cursor: pointer; pointer-events: auto; }
@@ -1782,3 +1725,130 @@ body.layout-mini .use .rs { display: none; }
 .use .lbl .tr, .use .rs .tr { white-space: nowrap; }
 /* Narrow layouts: the translation goes under the Japanese, as elsewhere */
 body.layout-compact .use .lbl .tr, body.layout-mini .use .lbl .tr { display: block; margin-left: 0; }
+
+/* =========================================================
+   Who needs you: in sight whatever the machine is playing
+   ========================================================= */
+.calls {
+  position: relative; z-index: 60; display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; row-gap: 2px; align-items: baseline;
+  margin: 0 0 8px; padding: 7px 10px; border-radius: 9px;
+  color: #04222a; background: var(--cyan); box-shadow: 0 0 0 2px #04222a, 0 0 18px rgba(59, 232, 255, .55);
+  animation: calls-in .3s cubic-bezier(.2, 1.6, .4, 1);
+}
+.calls[hidden] { display: none; }
+.calls b { font-size: 13px; }
+.calls .ja, .calls .tr { display: inline; color: #04222a; -webkit-text-fill-color: #04222a; text-shadow: none; }
+.calls .tr { margin-left: 5px; font-size: 11px; font-weight: 700; }
+.calls .why { font-size: 11px; justify-self: end; }
+.calls .why .ja { display: none; }
+body.no-tr .calls .why .ja { display: inline; }
+.calls .what { grid-column: 1 / -1; font: 600 11px/1.3 ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calls .what:empty, .calls small:empty { display: none; }
+.calls small { grid-column: 1 / -1; font-size: 10px; }
+@keyframes calls-in { from { scale: .92; opacity: 0; } }
+body.reduce .calls { animation: none; }
+body.fever-on #machine { z-index: 20; }
+body.layout-mini .calls { margin-bottom: 5px; padding: 4px 7px; grid-template-columns: 1fr; }
+body.layout-mini .calls b { font-size: 11px; }
+body.layout-mini .calls .why { justify-self: start; }
+#machine.idle:has(.calls:not([hidden])) { opacity: 1; filter: none; }
+.pop[data-kind="call"] { color: var(--cyan); }
+.conv[data-state="error"] .st { color: #ff9a9a; }
+.conv[data-state="error"] .dot { box-shadow: 0 0 0 2px #ff5a5a; }
+.conv[data-state="background"] .st { color: #c9b6ff; }
+
+/* Damage, and the replay that undoes it (疑似連, ch. 187) */
+#machine.hurt { border-color: #ff5a5a; box-shadow: 0 0 0 2px #ff5a5a, 0 14px 40px rgba(0, 0, 0, .5); }
+#machine.hurt .lcd::after {
+  content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; border-radius: 12px;
+  background:
+    linear-gradient(74deg, transparent 49.2%, rgba(255,255,255,.85) 49.6%, transparent 50.2%),
+    linear-gradient(121deg, transparent 39.4%, rgba(255,255,255,.7) 39.7%, transparent 40.2%),
+    linear-gradient(18deg, transparent 58.6%, rgba(255,255,255,.6) 58.9%, transparent 59.3%),
+    radial-gradient(circle at 50% 50%, rgba(255, 60, 60, .38), transparent 70%);
+}
+.lcd.rewind .reels, .lcd.rewind .scene.stage { animation: rewind .52s steps(9) both; }
+.lcd.rewind::after {
+  content: '\25C0\25C0'; position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; pointer-events: none;
+  font: 30px/1 var(--font-sfx); color: #fff; text-shadow: 0 0 10px #a35bff;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 2px, transparent 2px 6px);
+}
+@keyframes rewind { 0% { transform: translateX(0); filter: none; } 50% { filter: invert(1) hue-rotate(180deg); } 100% { transform: translateX(-6px); filter: none; } }
+body.reduce .lcd.rewind .reels, body.reduce .lcd.rewind .scene.stage { animation: none; }
+
+.ticker.bad { color: #ffb0b0; }
+
+/* =========================================================
+   Data counter, the day and goals
+   ========================================================= */
+.counter { display: flex; align-items: flex-end; gap: 10px; margin-top: 7px; min-height: 24px; }
+.bars { flex: none; display: grid; grid-template-columns: repeat(10, 5px); gap: 2px; align-items: end; height: 24px; padding: 0 0 1px; border-bottom: 1px solid var(--cabinet-edge); }
+.bars i { display: block; height: 1px; background: rgba(255,255,255,.14); }
+/* blocks stacked like the lights of a hall counter */
+.bars i[data-k] { height: calc(var(--h) * 2.2px + 1px); background: repeating-linear-gradient(0deg, var(--b) 0 1.5px, transparent 1.5px 2.2px); }
+.bars i[data-k="kakuhen"] { --b: var(--pink); }
+.bars i[data-k="jitan"] { --b: var(--cyan); }
+.bars i.real { box-shadow: 0 -2px 0 var(--heal); }
+.day { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 1px 8px; font-size: 11px; line-height: 1.25; color: var(--ink); cursor: pointer; text-align: right; }
+.day:hover { text-decoration: underline; text-underline-offset: 2px; }
+.day b { font-weight: 800; }
+.day b .ja { font-size: 10px; color: var(--muted); margin-right: 4px; }
+.day .ja, .day .tr { display: inline; }
+.day .tr { font-size: 11px; color: var(--ink); -webkit-text-fill-color: var(--ink); text-shadow: none; }
+.day .none .ja { display: none; }
+.day .none .tr { color: var(--muted); -webkit-text-fill-color: var(--muted); }
+.day [data-result="pass"] { color: #9ff0b8; }
+.day [data-result="fail"] { color: #ffb0b0; }
+body.hide-day .counter .day, body.hide-stats .counter .bars { display: none; }
+body.hide-day.hide-stats .counter, body.layout-mini .counter { display: none; }
+body.layout-compact .counter .bars { display: none; }
+.feat {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 8; padding: 7px 12px 8px; border-radius: 10px; text-align: center;
+  color: var(--ink-black); background: var(--paper); border: 2px solid var(--ink-black); box-shadow: 0 0 0 2px var(--gold), 0 6px 18px rgba(0,0,0,.6);
+  opacity: 0; translate: 0 14px; visibility: hidden; transition: opacity .25s, translate .25s, visibility 0s .25s; pointer-events: none;
+}
+.feat.on { opacity: 1; translate: 0 0; visibility: visible; transition-delay: 0s; }
+.feat b { display: block; font-family: var(--font-sfx); font-weight: 400; font-size: 13px; color: #9a5b00; }
+.feat b .ja, .feat b .tr { display: inline; }
+.feat b .tr { margin-left: 6px; font-family: var(--font-ui); font-weight: 700; font-size: 11px; color: #6b4a10; -webkit-text-fill-color: #6b4a10; text-shadow: none; }
+.feat span .ja { font-size: 14px; font-weight: 900; color: var(--ink-black); }
+.feat span .tr { font-size: 12px; font-weight: 700; color: #33291f; -webkit-text-fill-color: #33291f; text-shadow: none; }
+body.layout-mini .feat { left: 5px; right: 5px; bottom: 5px; padding: 3px 6px 4px; }
+body.layout-mini .feat span .ja { display: none; }
+body.reduce .feat { transition: none; }
+
+/* Answering a permission on the machine: the whole request, then two buttons */
+.calls.answering .what { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; font-size: 12px; padding: 5px 7px; border-radius: 6px; background: rgba(255,255,255,.6); color: #02161c; }
+.answer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.answer[hidden] { display: none; }
+.answer button { font: 800 13px var(--font-ui); padding: 6px 8px; border-radius: 7px; border: 2px solid #04222a; background: #04222a; color: #fff; cursor: pointer; }
+.answer button .ja, .answer button .tr { color: inherit; -webkit-text-fill-color: currentColor; font-size: 13px; }
+.answer button[data-v="deny"] { background: transparent; color: #04222a; }
+.answer button:hover, .answer button:focus-visible { outline: 3px solid #fff; }
+.quiet { font-size: 10px; color: var(--muted); }
+.quiet .ja { display: none; }
+body.no-tr .quiet .ja { display: inline; }
+.quiet .tr { color: var(--muted); -webkit-text-fill-color: var(--muted); text-shadow: none; }
+
+/* Nobody is playing: the lamps rest, and so does the processor */
+.lcd:not([data-scene="round"]) .scene.round, .lcd:not([data-scene="round"]) .scene.round::before, .lcd:not([data-scene="round"]) .scene.round * { animation: none; }
+#machine.idle .lamps i { animation: none; opacity: .5; }
+
+/* The steel ball of every spin: down the nails, into the start pocket */
+.feed { position: absolute; z-index: 3; left: 3px; top: 0; bottom: 0; width: 15px; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(circle, rgba(255,240,200,.75) 0 1px, transparent 1.6px) 0 0 / 7px 12px, radial-gradient(circle, rgba(255,240,200,.75) 0 1px, transparent 1.6px) 3.5px 6px / 7px 12px; }
+.lcd[data-scene="stage"] .feed { opacity: .85; }
+.feed i { position: absolute; left: 4px; top: -8px; width: 7px; height: 7px; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 32% 28%, #fff 0 18%, #c9ced8 42%, #5f6673); box-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.feed.drop i { animation: feed .62s cubic-bezier(.45,.05,.8,.6) both; }
+@keyframes feed { 0% { opacity: 1; top: -8px; left: 5px; } 22% { left: 1px; } 40% { left: 7px; } 58% { left: 2px; } 76% { left: 8px; } 92% { left: 4px; opacity: 1; } 100% { top: calc(100% - 12px); left: 4px; opacity: 0; } }
+/* 出玉: the balls a jackpot pays, pouring behind the clock */
+.pour { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pour i { position: absolute; top: -10px; left: calc(var(--x) * 1%); width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 18%, #d9dde6 42%, #6b7280); opacity: 0; }
+.pour.on i { animation: pour .9s cubic-bezier(.5,0,.9,.7) calc(var(--d) * 1ms) both; }
+@keyframes pour { 0% { opacity: 1; top: -10px; } 88% { opacity: 1; } 100% { top: 104%; opacity: 0; } }
+body.reduce .feed.drop i, body.reduce .pour.on i { animation: none; }
+body.layout-mini .feed { display: none; }
+
+/* The smallest texts on the machine, readable at 100% */
+.scene.stage .sign small .ja, .scene.stage .sign small .tr, .scene.stage .sign b .tr, .mode .tr { font-size: 9px !important; opacity: 1; }
+.scene.stage .sign small { letter-spacing: 1px; white-space: nowrap; }
+body:not(.layout-mini) .lcd[data-scene="stage"] .reel .who .tr { font-size: 8.5px; opacity: 1; }

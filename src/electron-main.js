@@ -309,8 +309,10 @@ function notify(key, title, body, sessionId) {
   const config = domain && domain.config();
   if (!config || config.notify === false || config.quietUntil > Date.now() || !Notification.isSupported()) return;
   if (config.notifyWhen !== 'always' && !config.discreet && win && !win.isDestroyed() && win.isVisible()) return;
-  if (Date.now() - (notifiedAt.get(key) || 0) < NOTIFY_GAP_MS) return;
-  notifiedAt.set(key, Date.now());
+  // The same call again is no news; a different one always is.
+  const last = notifiedAt.get(key);
+  if (last && last.body === body && Date.now() - last.at < NOTIFY_GAP_MS) return;
+  notifiedAt.set(key, { at: Date.now(), body });
   const n = new Notification({ title, body: body || 'Claude Code', icon: ICON_FILE, silent: false });
   shown.add(n);
   n.on('close', () => shown.delete(n));

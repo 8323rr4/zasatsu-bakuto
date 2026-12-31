@@ -224,6 +224,7 @@
     const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
     const code = nav.slice(0, 2).toLowerCase();
     lang = code === 'ja' ? null : LANGS.includes(code) ? code : 'en';
+    if (typeof document !== 'undefined') document.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang || 'ja';
   }
 
   function fill(text, vars) {
@@ -241,7 +242,7 @@
   // Fill an element with Japanese and, when a language is on, its translation.
   function put(el, key, vars) {
     const { ja, tr } = t(key, vars);
-    el.innerHTML = `<span class="ja">${esc(ja)}</span>${tr ? `<span class="tr">${esc(tr)}</span>` : ''}`;
+    el.innerHTML = `<span class="ja" lang="ja">${esc(ja)}</span>${tr ? `<span class="tr">${esc(tr)}</span>` : ''}`;
     el.dataset.key = key;
   }
 

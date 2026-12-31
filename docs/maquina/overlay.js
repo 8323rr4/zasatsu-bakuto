@@ -7,6 +7,7 @@
   const rand7 = () => 1 + Math.floor(Math.random() * 7);
   const i18n = window.DomainI18n;
   const lines = window.DomainLines;
+  const stories = window.DomainScenes; // the four riichi stories (scenes.js)
 
   const machine = $('machine');
   const lcd = $('lcd');
@@ -34,14 +35,6 @@
 
   // 期待度 from the rule sheet: lit stars out of three.
   const STARS = { 1: '★☆☆', 2: '★★☆', 3: '★★★' };
-  // How each riichi scenario is staged. Win conditions follow the manga;
-  // Seat Struggle's was never shown, so its lines are our own.
-  const SCENES = {
-    transit: { fromKey: 'nameYuki', toKey: 'placeGate', runner: '🏃' },
-    seat: { fromKey: 'nameYuki', toKey: 'placeSeat', runner: '🏃' },
-    potty: { fromKey: 'nameHiro', toKey: 'placeShinYuri', runner: '🚃' },
-    final: { fromKey: 'nameYume', toKey: 'nameYuki', runner: '💗' },
-  };
   const MODE_KEYS = {
     normal: { badge: 'modeNormal', stage: 'stageNormal' },
     increased: { badge: 'modeIncreased', stage: 'stageIncreased' },
@@ -50,26 +43,6 @@
   // Until the server says otherwise (src/game.js ODDS).
   const DEFAULT_ODDS = { normal: 239, increased: 24, faster: 239 };
   const COLOR_CALL = { red: 'chance', gold: 'hot', rainbow: 'kakutei' };
-
-  // The sure-hit effect: the rules dumped into the opponent's head.
-  const RULES = [
-    '「坐殺博徒」は実在のパチンコ台をモデルにした領域だ',
-    '図柄を3つ揃えれば大当たり',
-    '大当たり確率 約1/239 · 確変突入率 約75%',
-    '通常 → 大当たり → 確変 / 時短',
-    '時短: 規定回数消化 70 or 30回転',
-    '一回以上演出を発生させたらリーチに発展',
-    '保留玉 · シャッター · 疑似連',
-    '緑 < 赤 < 金',
-    '虹色や4回目はそれだけで大当たりが確定',
-    '交通系ICカードリーチ ★☆☆',
-    '座席争奪通勤リーチ ★★☆',
-    'うっかり特快便意我慢リーチ ★★☆',
-    '華金終電リーチ ★★★ 期待度80%超え',
-    'チャンスアップ: 夢背景 · 天ノ川カットイン · 群予告',
-    '群予告: 電車以外なら大当たり確定',
-    '大当たり: 呪力無制限 4分11秒 · 自動反転術式',
-  ];
 
   for (const row of document.querySelectorAll('.lamps')) {
     for (let n = 0; n < 18; n++) {
@@ -82,7 +55,7 @@
   // ---------- Settings (server config; URL parameters win, for OBS) ----------
   let cfg = {
     position: 'br', scale: 1, layout: 'normal', opacity: 1, intro: 'smart', jackpot: 'full', idleDim: true, muted: false,
-    show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, usage: true },
+    show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
     sound: { volume: 0.6, effects: true, music: true, voice: true },
     translation: 'auto',
     motion: 'auto',
@@ -90,7 +63,11 @@
 
   // Discreet mode lays a quiet profile over the saved settings without
   // changing them, so switching it off brings everything back.
+  // Quiet for a while does the same to the noise only, and ends by itself.
   function effective(c) {
+    if (!c.discreet && c.quietUntil > Date.now()) {
+      return { ...c, intro: c.intro === 'off' ? 'off' : 'compact', jackpot: c.jackpot === 'off' ? 'off' : 'compact', muted: true };
+    }
     if (!c.discreet) return c;
     return {
       ...c,
@@ -103,9 +80,26 @@
     };
   }
 
+  let asked = null; // the settings as saved, before discreet mode or quiet
+  let quietTimer = null;
+  function watchQuiet() {
+    clearTimeout(quietTimer);
+    const left = (asked.quietUntil || 0) - Date.now();
+    $('quiet').hidden = left <= 0;
+    if (left <= 0) return;
+    const t = new Date(asked.quietUntil).toLocaleTimeString(i18n.lang() === 'pt' ? 'pt-BR' : [], { hour: '2-digit', minute: '2-digit' });
+    i18n.put($('quiet'), 'quietUntil', { t });
+    // Timers sleep with the computer, so look again every minute.
+    quietTimer = setTimeout(() => (asked.quietUntil <= Date.now() ? applyConfig(asked) : watchQuiet()), Math.min(left + 200, 60000));
+  }
+
   function applyConfig(next) {
-    if (next) cfg = effective(next);
+    if (next) {
+      asked = next;
+      cfg = effective(next);
+    }
     i18n.setLang(params.get('lang') || cfg.translation || 'auto');
+    if (asked) watchQuiet();
     document.body.classList.toggle('no-tr', !i18n.lang());
     document.body.classList.toggle('reduce', reduced());
     const layout = params.get('layout') || cfg.layout || 'normal';
@@ -298,6 +292,18 @@
         this.hiss(0.02 + Math.random() * 0.03, { at: Math.random() * seconds, vol: vol * (0.5 + Math.random()), freq: 3000 + Math.random() * 4000, q: 10 });
       }
     },
+    // Each mode has its own sound, so you hear where the machine is: the
+    // quiet station, bells climbing in 確変, wheels over the joints in 時短.
+    spin(mode) {
+      if (mode === 'increased') [1319, 1568, 1976].forEach((f, i) => this.tone(f, 0.12, { type: 'triangle', vol: 0.035, at: i * 0.055 }));
+      else if (mode === 'faster') [0, 0.07, 0.24, 0.31].forEach((at) => this.hiss(0.05, { at, vol: 0.06, type: 'lowpass', freq: 520, q: 2 }));
+    },
+    modeIn(mode) {
+      if (mode === 'increased') [659, 831, 988, 1319, 1661].forEach((f, i) => this.tone(f, i === 4 ? 0.7 : 0.14, { type: 'square', vol: 0.032, at: i * 0.09, filter: 4200 }));
+      else if (mode === 'faster') [784, 988, 784, 988].forEach((f, i) => this.tone(f, 0.2, { type: 'sine', vol: 0.05, at: i * 0.2 }));
+      else [659, 523, 392].forEach((f, i) => this.tone(f, 0.4, { type: 'sine', vol: 0.045, at: i * 0.22 }));
+    },
+    feat() { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.045, at: i * 0.08 })); },
     tick() { this.hiss(0.012, { vol: 0.03, type: 'highpass', freq: 5000, q: 1 }); },
     clack() {
       this.hiss(0.04, { vol: 0.12, freq: 1800, q: 3 });
@@ -376,6 +382,16 @@
       if (this.file('miss')) return;
       this.tone(520, 0.7, { type: 'sine', vol: 0.09, to: 140, vibrato: [7, 25] });
     },
+    // A blow, then the tape running backwards.
+    hit() {
+      this.hiss(0.1, { vol: 0.14, type: 'lowpass', freq: 700, q: 0.8 });
+      this.tone(110, 0.22, { type: 'square', vol: 0.09, to: 45, filter: 500 });
+    },
+    rewind() {
+      if (this.file('rewind')) return;
+      this.tone(300, 0.45, { type: 'sawtooth', vol: 0.04, to: 1500, vibrato: [34, 60], filter: 2600 });
+      this.hiss(0.45, { vol: 0.05, type: 'bandpass', freq: 2200, q: 2 });
+    },
     heal() {
       if (this.file('heal')) return;
       [523, 784, 1047, 1568].forEach((f, i) => this.tone(f, 0.25, { type: 'sine', vol: 0.05, at: i * 0.06 }));
@@ -387,6 +403,7 @@
       this.kyuin(3);
       for (let i = 0; i < 6; i++) this.tone(1568 + i * 220, 0.1, { type: 'square', vol: 0.035, at: 0.35 + i * 0.05, filter: 5000 });
     },
+    done() { this.tone(784, 0.16, { type: 'sine', vol: 0.05 }); this.tone(1175, 0.3, { type: 'sine', vol: 0.05, at: 0.12 }); },
     chime() { this.tone(988, 0.3, { type: 'sine', vol: 0.08 }); this.tone(1319, 0.5, { type: 'sine', vol: 0.08, at: 0.16 }); },
     close() { this.tone(196, 0.9, { type: 'triangle', vol: 0.08, to: 98 }); },
 
@@ -412,6 +429,7 @@
   // ---------- Your own art and music (~/.zasatsu-bakuto/custom) ----------
   // The app ships no official assets. People who own them can drop files in
   // the custom folder; see README.
+  const OWN_MUSIC = 0.5; // the machine's own music sits under everything else
   const AUDIO_EXT = /\.(mp3|ogg|wav|m4a)$/i;
   const custom = {
     images: new Map(), // base name -> url
@@ -446,7 +464,10 @@
     // `from`: seconds already played (picking a round back up mid-way).
     play(key, { until, from = 0 } = {}) {
       const url = this.sounds.get(key);
-      if (!url || !musicOn()) return;
+      if (!musicOn()) return;
+      // Without a file of yours, the machine plays its own music (music.js).
+      if (!url && key === 'round') return this.own(until, from);
+      if (!url) return;
       this.stop(key);
       const a = new Audio(url);
       a.volume = cfg.sound.volume;
@@ -462,9 +483,22 @@
       // Only stop this very song: a later round may have started another one.
       if (until) setTimeout(() => this.audio.get(key) === a && this.stop(key), Math.max(0, until - Date.now()));
     },
-    playing(key) { return this.audio.has(key); },
-    setVolume(v) { for (const a of this.audio.values()) a.volume = v; },
+    synth: null,
+    own(until, from) {
+      sound.unlock();
+      if (!sound.ctx) return;
+      if (!this.synth) this.synth = window.RoundMusic.create(sound.ctx, sound.ctx.destination);
+      this.synth.start(cfg.sound.volume * OWN_MUSIC, from);
+      clearTimeout(this.synthEnd);
+      if (until) this.synthEnd = setTimeout(() => this.synth.stop(), Math.max(0, until - Date.now()));
+    },
+    playing(key) { return this.audio.has(key) || (key === 'round' && Boolean(this.synth && this.synth.playing())); },
+    setVolume(v) {
+      for (const a of this.audio.values()) a.volume = v;
+      if (this.synth) this.synth.setVolume(v * OWN_MUSIC);
+    },
     stop(key) {
+      if (key === 'round' && this.synth) this.synth.stop();
       const a = this.audio.get(key);
       if (a) a.pause();
       this.audio.delete(key);
@@ -558,7 +592,7 @@
   }
 
   // ---------- Machine state ----------
-  const MODES = ['riichi', 'hot', 'win', 'miss', 'attention', 'done', 'heal', 'expanding'];
+  const MODES = ['riichi', 'hot', 'win', 'miss', 'attention', 'done', 'heal', 'expanding', 'hurt'];
   let cabinet = null;
   let currentMode = 'normal';
   let riichiOn = false;
@@ -591,7 +625,9 @@
     i18n.put($('lbl-spins'), 'spins');
     i18n.put($('lbl-jackpots'), 'jackpots');
     i18n.put($('lbl-renchan'), 'renchan');
-    i18n.put($('lbl-domains'), 'domains');
+    i18n.put($('lbl-bestchain'), 'bestChain');
+    renderBars();
+    renderDay();
     i18n.put($('round-label'), 'unlimited');
     i18n.put($('intro-caption'), 'sureHit');
     $('intro-en').textContent = i18n.t('expandFull').tr;
@@ -616,7 +652,7 @@
     i18n.put($('tate-tr'), 'expand');
     document.querySelectorAll('.reel').forEach((r) => setSymbol(r, Number(r.dataset.s) || 7));
     i18n.put($('demo-tag'), 'demo');
-    $('rules').textContent = Array.from({ length: 8 }, () => i18n.rulesText()).join('　');
+    $('rules').innerHTML = i18n.rulesHtml();
     const hint = (key) => { const { ja, tr } = i18n.t(key); return tr ? `${ja}\n${tr}` : ja; };
     document.querySelector('.holds').title = hint('holdHint');
     document.querySelector('.consec').title = hint('consecHint');
@@ -634,14 +670,18 @@
     lcd.dataset.scene = scene;
     if (scene !== 'riichi') {
       lcd.classList.remove('playing', 'won', 'lost', 'yume');
+      stories.stop();
       delete lcd.dataset.scenario;
       delete lcd.dataset.stars;
     }
   }
 
+  let modeKnown = false; // no jingle for the mode the page opens in
   // The badge names the mode and the jackpot odds that come with it.
   function applyMode(mode, jitanLeft, odds = DEFAULT_ODDS[mode] || 239) {
+    const before = currentMode;
     currentMode = mode || 'normal';
+    if (modeKnown && before !== currentMode) sound.modeIn(currentMode);
     lastMode = { mode: currentMode, jitanLeft, odds };
     const keys = MODE_KEYS[currentMode] || MODE_KEYS.normal;
     const badge = $('mode');
@@ -698,12 +738,137 @@
     }
   }
 
+  // As on the counter above a real machine: spins since the last jackpot,
+  // jackpots, the streak and its record, then one bar per past jackpot.
+  let lastStats = null;
   function updateStats(stats) {
     if (!stats) return;
-    $('s-spins').textContent = String(stats.spins).padStart(3, '0');
+    lastStats = stats;
+    $('s-spins').textContent = String(stats.since === undefined ? stats.spins : stats.since).padStart(3, '0');
     $('s-jackpots').textContent = String(stats.jackpots);
     $('s-renchan').textContent = String(stats.renchan);
-    $('s-domains').textContent = String(stats.domains);
+    $('s-best').textContent = String(stats.bestRenchan || 0);
+    renderBars();
+  }
+  function renderBars() {
+    const box = $('bars');
+    const hits = (lastStats && lastStats.hits) || [];
+    const sign = `${i18n.lang()}|${hits.map((h) => h.at).join()}`;
+    if (box.dataset.sign === sign) return;
+    box.dataset.sign = sign;
+    const { ja, tr } = i18n.t(hits.length ? 'barsTip' : 'barsNone');
+    box.title = [ja, tr].filter(Boolean).join(' · ');
+    box.setAttribute('aria-label', `${tr || ja}${hits.length ? `: ${hits.map((h) => h.spins).join(', ')}` : ''}`);
+    box.replaceChildren(...Array.from({ length: 10 }, (_, i) => {
+      const bar = document.createElement('i');
+      const h = hits[i - (10 - hits.length)];
+      if (h) {
+        // One block per 24 spins, ten at most, as the hall counters draw it.
+        bar.style.setProperty('--h', String(Math.max(1, Math.min(10, Math.ceil(h.spins / 24)))));
+        bar.dataset.k = h.odd ? 'kakuhen' : 'jitan';
+        if (h.real) bar.classList.add('real');
+      }
+      return bar;
+    }));
+  }
+
+  // ---------- The day, the week and the next goal ----------
+  // While agents work, today's real results. When nothing is going on it
+  // turns the page slowly: today, the week, the goal that is closest.
+  let lastDay = null;
+  let dayPage = 0;
+  function dayParts(key, d) {
+    const parts = [];
+    if (d.testsGreen + d.testsRed) parts.push(['✓', d.testsGreen, 'dayGreen', 'pass'], ['✗', d.testsRed, 'dayRed', 'fail']);
+    if (d.fixes) parts.push([null, d.fixes, 'dayFixes', '']);
+    if (d.commits) parts.push([null, d.commits, 'dayCommits', '']);
+    if (d.waits) parts.push([null, lines.elapsed(d.waitMs), 'dayWait', '']);
+    return parts;
+  }
+  function renderDay() {
+    const box = $('day');
+    if (!lastDay) return void box.replaceChildren();
+    const resting = !lastSessions || !lastSessions.list.some((s) => ACTIVE_STATES.has(s.state));
+    const page = resting ? dayPage % 3 : 0;
+    const head = document.createElement('b');
+    const body = [];
+    if (page === 2 && lastDay.next) {
+      i18n.put(head, 'dayNext');
+      const goal = document.createElement('span');
+      const { ja, tr } = i18n.t(`feat_${lastDay.next.id}`);
+      goal.textContent = `${tr || ja}${lastDay.next.target > 1 ? ` ${lastDay.next.have}/${lastDay.next.target}` : ''}`;
+      body.push(goal);
+    } else {
+      const week = page === 1;
+      i18n.put(head, week ? 'dayWeek' : 'dayToday');
+      const parts = dayParts(week ? 'dayWeek' : 'dayToday', week ? lastDay.week : lastDay.today);
+      for (const [mark, n, key, result] of parts) {
+        const el = document.createElement('span');
+        const { ja, tr } = i18n.t(key, { n });
+        el.textContent = mark ? `${mark} ${n}` : tr || ja;
+        if (result) el.dataset.result = result;
+        if (mark) el.setAttribute('aria-label', `${n} ${tr || ja}`);
+        body.push(el);
+      }
+      if (!parts.length) {
+        const none = document.createElement('span');
+        i18n.put(none, 'dayNone');
+        none.className = 'none';
+        body.push(none);
+      }
+    }
+    box.replaceChildren(head, ...body);
+    const { ja, tr } = i18n.t('openData');
+    box.title = tr || ja;
+  }
+  setInterval(() => {
+    dayPage += 1;
+    renderDay();
+  }, 9000);
+
+  // A goal reached: a card at the foot of the machine, one at a time, that
+  // never covers the reels nor who is waiting for you.
+  const featQueue = [];
+  let featOn = false;
+  async function showFeats(ids) {
+    featQueue.push(...ids);
+    if (featOn) return;
+    featOn = true;
+    const box = $('feat');
+    while (featQueue.length) {
+      const id = featQueue.shift();
+      const word = document.createElement('b');
+      const what = document.createElement('span');
+      i18n.put(word, 'featWord');
+      i18n.put(what, `feat_${id}`);
+      box.replaceChildren(word, what);
+      box.classList.add('on');
+      sound.feat();
+      await sleep(4600);
+      box.classList.remove('on');
+      await sleep(400);
+    }
+    featOn = false;
+  }
+
+  // Plays a CSS animation from its start.
+  function again(el, name) {
+    el.classList.remove(name);
+    void el.offsetWidth;
+    el.classList.add(name);
+  }
+  // 出玉: steel balls pour over the screen.
+  function pour(n) {
+    if (reduced()) return;
+    const box = $('pour');
+    box.replaceChildren(...Array.from({ length: n }, () => {
+      const ball = document.createElement('i');
+      ball.style.setProperty('--x', String(Math.round(Math.random() * 96)));
+      ball.style.setProperty('--d', String(Math.round(Math.random() * n * 26)));
+      return ball;
+    }));
+    again(box, 'on');
+    setTimeout(() => box.replaceChildren(), n * 26 + 1200);
   }
 
   function showPop(kind, key, vars) {
@@ -752,9 +917,10 @@
   let currentWho = null;
   let lastSessions = null;
   let linesWanted = Infinity;
-  const RECENT_MS = 2 * 60 * 1000; // a finished conversation keeps its line this long
+  const RECENT_MS = 20 * 60 * 1000; // a finished conversation keeps its line this long, with what the agent said
   const ACTIVE_STATES = new Set(['working', 'riichi', 'waiting']);
-  const STATE_KEYS = { idle: 'stIdle', working: 'stWorking', riichi: 'stRiichi', waiting: 'stWaiting', done: 'stDone', round: 'stRound', silent: 'stSilent' };
+  const WHY_KEYS = { permission: 'whyPermission', question: 'whyQuestion', plan: 'whyPlan', limit: 'whyLimit', login: 'whyLogin', resume: 'whyResume', error: 'whyError' };
+  const STATE_KEYS = { error: 'stError', background: 'stBackground', idle: 'stIdle', working: 'stWorking', riichi: 'stRiichi', waiting: 'stWaiting', done: 'stDone', round: 'stRound', silent: 'stSilent' };
 
   function setWho(who) {
     if (who) currentWho = who;
@@ -789,7 +955,8 @@
   function renderSessions(msg) {
     if (msg) lastSessions = msg;
     const now = Date.now();
-    const list = (lastSessions ? lastSessions.list : []).filter((s) => ACTIVE_STATES.has(s.state) || now - s.lastAt < RECENT_MS);
+    const list = (lastSessions ? lastSessions.list : []).filter((s) => ACTIVE_STATES.has(s.state) || s.state === 'error' || now - s.lastAt < RECENT_MS);
+    renderCalls();
     const box = $('conv-lines');
     const show = linesWanted > 0 && list.length > 0;
     if (pointerOver) setPointer(false);
@@ -804,6 +971,7 @@
       li.dataset.id = s.id;
       let state = inRound && (s.state === 'working' || s.state === 'riichi') ? 'round' : s.state;
       if (s.silent) state = 'silent';
+      if (s.state === 'done' && s.background) state = 'background';
       li.dataset.state = state;
       li.style.setProperty('--c', s.color);
       const dot = document.createElement('i');
@@ -814,16 +982,31 @@
       const title = document.createElement('span');
       title.className = 'title';
       title.textContent = s.title ? `“${s.title}”` : '';
+      if (s.model || s.cost) {
+        const model = document.createElement('small');
+        model.className = 'model';
+        model.textContent = [s.model, s.cost ? `$${s.cost.toFixed(2)}` : ''].filter(Boolean).join(' ');
+        title.append(model);
+      }
       const chip = document.createElement('span');
       chip.className = 'st';
-      i18n.put(chip, STATE_KEYS[state] || 'stIdle', state === 'silent' ? { m: lines.minutesSince(s.lastAt, now) } : undefined);
+      i18n.put(chip, STATE_KEYS[state] || 'stIdle', state === 'silent' ? { m: lines.minutesSince(s.lastAt, now) } : state === 'background' ? { n: s.background } : undefined);
       const act = document.createElement('span');
       act.className = 'act';
       // How long this turn has run, then the last action.
       const busy = s.turnStartedAt && ACTIVE_STATES.has(s.state);
-      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', s.detail || ''].filter(Boolean).join(' · ');
-      li.append(dot, name, title, chip, act);
-      const results = lines.chips(s);
+      act.textContent = [busy ? `⏱ ${lines.elapsed(now - s.turnStartedAt)}` : '', lines.words(s)].filter(Boolean).join(' · ');
+      act.title = [act.textContent, s.model, s.cost ? `US$ ${s.cost.toFixed(2)}` : ''].filter(Boolean).join('\n');
+      if (!s.asks && !s.said && s.failure) act.classList.add('bad');
+      li.append(dot, name, title, chip);
+      // Real results stay by the state; what changed goes with the action.
+      const all = lines.chips(s);
+      const results = all.filter((c) => c.result !== 'work');
+      const work = all.filter((c) => c.result === 'work');
+      const row = document.createElement('div');
+      row.className = 'act-row';
+      row.append(act, ...work.map(chipEl));
+      li.append(row);
       if (results.length) {
         const checks = document.createElement('span');
         checks.className = 'checks';
@@ -842,14 +1025,42 @@
     whoChecks();
   }
 
+  // Who needs you, always in sight: drawn from the conversations themselves,
+  // so it shows at once (it waits for no animation, not even the jackpot)
+  // and goes away the moment you answer.
+  function renderCalls() {
+    const box = $('calls');
+    const waiting = (lastSessions ? lastSessions.list : []).filter((s) => s.state === 'waiting').sort((a, b) => (a.waitingSince || 0) - (b.waitingSince || 0));
+    box.hidden = !waiting.length;
+    if (!waiting.length) return;
+    const s = waiting[0];
+    i18n.put($('calls-title'), 'yourTurnFrom', { who: s.label });
+    i18n.put($('calls-why'), WHY_KEYS[s.why] || 'whyQuestion');
+    $('calls-what').textContent = (s.answer && s.answer.text) || s.asks || '';
+    box.classList.toggle('answering', Boolean(s.answer));
+    const answer = $('answer');
+    if (answer.dataset.id !== ((s.answer && s.answer.id) || '')) {
+      answer.dataset.id = (s.answer && s.answer.id) || '';
+      answer.dataset.at = String(Date.now());
+    }
+    answer.hidden = !s.answer;
+    if (s.answer) {
+      i18n.put($('answer-yes'), 'answerYes');
+      i18n.put($('answer-no'), 'answerNo');
+    }
+    const more = $('calls-more');
+    if (waiting.length > 1) i18n.put(more, 'moreWaiting', { n: waiting.length - 1 });
+    else more.textContent = '';
+  }
+
   // A real-result chip (see lines.js): ✓ 12, ✗ 1/12, build ✓, ctx 82%.
-  function chipEl({ result, text, key }) {
+  function chipEl({ result, text, key, more }) {
     const el = document.createElement('span');
     el.className = 'chk';
     el.dataset.result = result;
     el.textContent = text;
     const { ja, tr } = i18n.t(key);
-    el.title = tr ? `${ja} · ${tr}` : ja;
+    el.title = [tr ? `${ja} · ${tr}` : ja, more].filter(Boolean).join(': ');
     return el;
   }
 
@@ -890,7 +1101,7 @@
     renewedAt = Date.now();
     post(`/pointer?over=${over ? 1 : 0}`);
   }
-  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked')) && !document.body.classList.contains('fever-on');
+  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked, #day, #answer')) && !document.body.classList.contains('fever-on');
   document.addEventListener('mousemove', (ev) => setPointer(overLink(ev.target)));
   document.addEventListener('mouseleave', () => setPointer(false));
   addEventListener('blur', () => setPointer(false));
@@ -912,6 +1123,23 @@
     li.classList.add('opening');
     setTimeout(() => li.classList.remove('opening'), 600);
     post(`/open?session=${encodeURIComponent(li.dataset.id)}`);
+  });
+
+  // Your answer to a permission. A click in the first moments does not count:
+  // the buttons may have appeared under a click meant for something else.
+  const ANSWER_GUARD_MS = 700;
+  $('answer').addEventListener('click', (ev) => {
+    const button = ev.target.closest('button');
+    const box = $('answer');
+    if (!button || !box.dataset.id || Date.now() - Number(box.dataset.at) < ANSWER_GUARD_MS) return;
+    post(`/answer?id=${encodeURIComponent(box.dataset.id)}&behavior=${button.dataset.v}`);
+    box.hidden = true;
+  });
+
+  // The day line opens the data page: the app's window, or here a new tab.
+  $('day').addEventListener('click', async () => {
+    const r = await post('/window?name=data');
+    if (!r || !r.ok) open('data.html', '_blank');
   });
 
   // Finished conversations leave the list after a while.
@@ -1070,6 +1298,14 @@
     }, FEVER_MS);
   }
 
+  // The reels give under an effect that hits them.
+  const shot = $('shot');
+  function strike(how) {
+    lcd.classList.remove('struck', 'pressed');
+    void lcd.offsetWidth;
+    lcd.classList.add(how);
+  }
+
   // ---------- Riichi helpers ----------
   function startTension() {
     clearInterval(tensionTimer);
@@ -1129,14 +1365,15 @@
     }
     lcd.classList.remove('playing');
     if (e.scenario.id === 'final') {
-      // The train leaves first; only then do we learn where Yume is (ch. 183).
-      lcd.classList.add('lost');
-      i18n.put($('riichi-result'), 'tease');
-      await sleep(1500);
-      lcd.classList.remove('lost');
+      // The train leaves and the platform looks empty; only then do we
+      // learn where Yume is (ch. 183).
+      stories.end($('story'), 'tease');
+      i18n.put($('riichi-story'), 'finalTease');
+      await sleep(1900);
     }
     lcd.classList.add(won ? 'won' : 'lost');
-    i18n.put($('riichi-result'), `${e.scenario.id}${won ? 'Win' : 'Lose'}`);
+    stories.end($('story'), won ? 'win' : 'lose');
+    i18n.put($('riichi-story'), `${e.scenario.id}${won ? 'Win' : 'Lose'}`);
     startSpin(reels[2], 'fast');
     await sleep(700);
     if (!won) {
@@ -1149,17 +1386,13 @@
   }
 
   function showRiichi(e) {
-    const scene = SCENES[e.scenario.id];
     lcd.classList.remove('won', 'lost');
     lcd.classList.toggle('yume', Boolean(e.chanceUps && e.chanceUps.yume));
     lcd.dataset.scenario = e.scenario.id;
     lcd.dataset.stars = String(e.scenario.stars);
     i18n.put($('riichi-jp'), e.scenario.id);
     i18n.put($('riichi-stars'), 'expectationStars', { stars: STARS[e.scenario.stars] });
-    i18n.put($('track-from'), scene.fromKey);
-    i18n.put($('track-to'), scene.toKey);
-    $('runner').textContent = scene.runner;
-    $('riichi-result').innerHTML = '';
+    stories.play($('story'), e.scenario.id, (key) => i18n.put($('riichi-story'), key));
     setScene('riichi');
     lcd.classList.add('playing');
   }
@@ -1176,7 +1409,7 @@
     void intro.offsetWidth;
     intro.classList.add('on');
     sound.expand();
-    await sleep(3250);
+    await sleep(3870);
   }
 
   // ---------- Event handlers ----------
@@ -1199,10 +1432,11 @@
     async spin(e) {
       applyMode(e.mode, e.jitanLeft, e.odds);
       if (riichiOn) return;
+      again($('feed'), 'drop'); // a ball falls into the start pocket: that is what spins the reels
       const { kind, color } = e.indicator;
       setCabinet(null, e.stage.guaranteed ? 'kakuteiShort' : '');
       // 先読み: a hot effect lights the screen edge before anything else.
-      if ((color === 'gold' || color === 'rainbow') && !e.indicator.failed) {
+      if (color === 'gold' || color === 'rainbow') {
         lcd.dataset.hot = color;
         lcd.classList.remove('hotflash');
         void lcd.offsetWidth;
@@ -1213,29 +1447,74 @@
         doors.classList.remove('slam');
         void doors.offsetWidth;
         doors.classList.add('slam');
+        strike('pressed');
         sound.door(color);
         await sleep(560);
-      } else if (kind === 'ball') {
-        sound.ball(color);
-      } else if (e.indicator.failed) {
-        showPop('reset', 'consecFail');
-        sound.miss();
       } else {
-        const x = e.stage.consecutive + 1;
-        showPop('consec', 'consec', { n: x });
-        sound.consec(x);
+        // Effects are attacks (ch. 182): the ball flies in and bounces off.
+        shot.dataset.color = color;
+        shot.classList.remove('fly');
+        void shot.offsetWidth;
+        shot.classList.add('fly');
+        strike('struck');
+        sound.ball(color);
+        await sleep(reduced() ? 0 : 420);
       }
       applyStage(e.stage);
+      sound.spin(currentMode);
       await spinAll(e.reels);
-      if (COLOR_CALL[color] && !e.indicator.failed) say(COLOR_CALL[color]);
+      if (COLOR_CALL[color]) say(COLOR_CALL[color]);
       if (e.jitanEnded) showPop('close', 'jitanEnd');
-      if (kind === 'consecutive' && !e.indicator.failed && e.stage.consecutive === 3) {
+    },
+
+    // Something failed: the machine takes the blow, until the agent does it again.
+    async damage() {
+      if (riichiOn) return;
+      setCabinet('hurt', 'damage');
+      sound.hit();
+      await sleep(700);
+    },
+
+    // 疑似連: the sequence runs backwards, the damage comes undone, and it
+    // plays again (ch. 187). When the replay does not hold, only the ×N goes.
+    async replay(e) {
+      if (riichiOn) return;
+      machine.classList.remove(...MODES);
+      if (e.indicator.failed) {
+        applyStage(e.stage);
+        showPop('reset', 'consecFail');
+        sound.miss();
+        await sleep(900);
+        return;
+      }
+      const x = e.stage.consecutive + 1;
+      lcd.classList.remove('rewind');
+      void lcd.offsetWidth;
+      lcd.classList.add('rewind');
+      sound.rewind();
+      await sleep(520);
+      lcd.classList.remove('rewind');
+      applyStage(e.stage);
+      showPop('consec', 'consec', { n: x });
+      sound.consec(x);
+      say('consecUndone');
+      await spinAll(e.reels);
+      if (e.stage.consecutive === 3) {
         showPop('kakutei', 'consec4');
         sound.kakutei();
         sound.say('確定');
         say('consec4Banner');
         await sleep(1000);
       }
+    },
+
+    // Tests that had no riichi on screen still say how they went.
+    async result(e) {
+      if (riichiOn) return;
+      const { passed } = e.tests;
+      setCabinet(passed === false ? 'miss' : null, e.cut ? 'testsCut' : passed ? 'testsGreen' : passed === false ? 'testsRedOnly' : 'testsUnknownOnly');
+      if (passed) sound.done();
+      await sleep(1500);
     },
 
     async hold(e) {
@@ -1254,7 +1533,7 @@
       startSpin(reels[2], 'slow');
       riichiOn = true;
       const hot = e.scenario.stars === 3 || ups.yume || ups.amanokawa;
-      setCabinet(hot ? 'riichi hot' : 'riichi', e.riichiKind === 'lottery' ? 'riichiLottery' : 'riichi');
+      setCabinet(hot ? 'riichi hot' : 'riichi', e.riichiKind === 'lottery' ? 'riichiLottery' : e.riichiKind === 'check' ? 'riichiCheck' : 'riichi');
       sound.say('リーチ');
       startTension();
       if (ups.yume) showPop('yume', 'yume');
@@ -1284,6 +1563,7 @@
       }
       roundEndsAt = e.roundEndsAt;
       setScene('round');
+      pour(70);
       if (mode === 'full') await sleep(FEVER_MS - 1800);
       // Ch. 187: Hakari calls for the music to start.
       showPop('kakutei', 'musicStart');
@@ -1300,27 +1580,36 @@
       await resolveRiichi(e, false);
       sound.miss();
       // Green tests that lose the draw must never read as red tests.
-      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp' }[e.reason] || 'miss';
+      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp', cut: e.riichiKind === 'check' ? 'timeUp' : 'testsCut', lottery: 'missLottery', 'check-red': 'checkRed', 'check-green': 'checkGreenMiss' }[e.reason] || 'miss';
       setCabinet('miss', reason);
-      await sleep(1600);
+      await sleep(e.reason === 'lottery' ? 900 : 1600);
       setScene('stage');
       applyStage(e.stage);
-      showPop('reset', 'reset');
-      await sleep(700);
+      if (e.stage.carried) {
+        // Confirmed means confirmed: the jackpot waits for green.
+        showPop('kakutei', 'carried');
+        sound.kakutei();
+      } else showPop('reset', 'reset');
+      await sleep(e.stage.carried ? 1600 : 700);
     },
 
-    async heal() {
-      setCabinet('heal', 'healBanner');
+    async heal(e) {
+      const red = e.tests && e.tests.passed === false;
+      setCabinet('heal', red ? 'healTestsRed' : 'healBanner');
       showPop('heal', 'heal');
       sound.heal();
-      await sleep(900);
+      await sleep(red ? 2600 : 900);
       setCabinet(null, 'unlimited');
     },
 
-    async bonus() {
+    async bonus(e) {
+      const green = e.tests && e.tests.passed;
+      if (green) setCabinet(null, 'testsGreen');
       showPop('bonus', 'bonus');
       sound.bonus();
-      await sleep(600);
+      pour(26);
+      await sleep(green ? 2200 : 600);
+      if (green) setCabinet(null, 'unlimited');
     },
 
     async 'round-end'(e) {
@@ -1345,24 +1634,44 @@
       await sleep(700);
     },
 
-    async attention() {
-      setCabinet('attention', currentWho ? 'yourTurnFrom' : 'yourTurn', { who: currentWho ? currentWho.label : '' });
-      sound.chime();
+    // The call bar and the chime already played (see receive).
+    async attention(e) {
+      const who = e.who ? e.who.label : e.label;
+      if (stillWaiting()) setCabinet('attention', who ? 'yourTurnFrom' : 'yourTurn', { who });
     },
 
     // Another conversation (not on screen) needs you.
     async call(e) {
+      if (!stillWaiting()) return;
       setCabinet('attention', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
-      showPop('kakutei', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
-      sound.chime();
+      showPop('call', 'yourTurnFrom', { who: e.who ? e.who.label : '' });
       await sleep(1200);
     },
 
-    async 'turn-end'() {
-      if (cabinet === 'attention' || machine.dataset.domain === 'round') return;
-      setCabinet('done', 'done');
+    // A turn ended by itself, by an error or a usage limit, or by you.
+    async 'turn-end'(e) {
+      const who = e.who ? e.who.label : e.label;
+      if (e.how && e.how !== 'interrupted') {
+        setCabinet('miss', { limit: 'errLimit', login: 'errLogin' }[e.how] || 'errApi', { who });
+        sound.close();
+        await sleep(2600);
+        return;
+      }
+      if (cabinet === 'attention') return;
+      const inRound = machine.dataset.domain === 'round';
+      const others = Boolean(lastSessions && lastSessions.list.some((s) => ACTIVE_STATES.has(s.state)));
+      if (e.background) setCabinet(inRound ? null : 'done', 'doneBackground', { who, n: e.background });
+      else setCabinet(inRound ? null : 'done', e.how ? 'doneStopped' : others || inRound ? 'doneFrom' : 'done', { who });
+      if (inRound || others) {
+        sound.done();
+        await sleep(1800);
+        if (inRound) setCabinet(null, 'unlimited');
+      }
     },
   };
+
+  const calmDown = () => setCabinet(riichiOn ? 'riichi' : null, riichiOn ? 'riichi' : '');
+  const stillWaiting = () => !lastSessions || !lastSessions.list.length || lastSessions.list.some((s) => s.state === 'waiting');
 
   // ---------- Queue ----------
   const queue = [];
@@ -1391,8 +1700,14 @@
     }
     if (e.sessions) renderSessions(e.sessions);
     if (e.usage !== undefined) renderUsage(e.usage);
+    if (e.day) {
+      lastDay = e.day;
+      renderDay();
+    }
     updateStats(e.stats);
+    modeKnown = false;
     applyMode(e.mode, e.jitanLeft, e.odds);
+    modeKnown = true;
     applyDomain(e.domain);
     applyStage(e.stage);
     if (e.domain === 'round' && e.roundEndsAt) {
@@ -1415,20 +1730,35 @@
     if (e.type === 'hello') return hello(e);
     if (e.type === 'config') return applyConfig(e.config);
     raiseFor(e.type);
-    if (e.type === 'sessions') return renderSessions(e);
+    if (e.type === 'sessions') {
+      renderSessions(e);
+      // Answered: the machine stops calling, whatever comes next.
+      if (cabinet === 'attention' && !stillWaiting()) calmDown();
+      return;
+    }
     if (e.type === 'usage') return renderUsage(e.usage);
+    if (e.type === 'day') {
+      lastDay = e;
+      return renderDay();
+    }
+    if (e.type === 'feat') return void showFeats(e.ids);
     wake();
     if (e.label) $('domain-state').title = e.label;
     if (e.who) setWho(e.who);
-    if (e.detail) {
+    // On a miss, what broke says more than the command that ran.
+    const line = e.failure || e.detail;
+    if (line) {
       ticker.dataset.live = '1';
-      ticker.textContent = e.detail;
+      ticker.textContent = line;
+      ticker.classList.toggle('bad', Boolean(e.failure));
     }
     if (e.type === 'status') {
-      if (cabinet === 'attention' || cabinet === 'done') setCabinet(riichiOn ? 'riichi' : null, riichiOn ? 'riichi' : '');
+      if (cabinet === 'done') calmDown();
       return;
     }
     if (!handlers[e.type]) return;
+    // Being called cannot wait for the show to finish.
+    if (e.type === 'attention' || e.type === 'call') sound.chime();
     if (e.type === 'spin') {
       // Under a burst of tool calls, drop queued plain green spins.
       for (let i = queue.length - 1; i >= 0; i--) {

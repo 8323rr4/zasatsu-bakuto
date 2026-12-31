@@ -2,7 +2,7 @@
 
 > **Como usar:** copie tudo a partir de "Você vai criar" e mande para a IA. Anexe junto dois arquivos do repositório:
 >
-> * `public/hand-sign.svg`: o sinal de mão, em vetor;
+> * `public/domain-sign.svg`: o sinal de mão, em vetor;
 > * `docs/icon.png`: o ícone do app.
 
 ---
@@ -75,7 +75,7 @@ A ideia que as animações precisam passar: **você para de encarar o terminal e
 | Texto principal | `#fbf4ff` |
 | Texto secundário | `#a493b0` |
 
-* **Símbolo:** use o sinal de mão do arquivo `hand-sign.svg` anexado. Copie os `<path>` dele para dentro do SVG.
+* **Símbolo:** use o sinal de mão do arquivo `domain-sign.svg` anexado. Copie os `<path>` dele para dentro do SVG.
 * **Japonês sempre com tradução embaixo,** menor e mais clara. Por exemplo, `大当たり` com "Jackpot" embaixo.
 * **Não use nenhuma arte oficial do anime ou do mangá.** Só o sinal de mão anexado, formas em CSS e tipografia.
 * **Estilo:** escuro e elegante, com toques de mangá: explosões de tinta em forma de estrela, linhas de velocidade e efeitos sonoros em japonês. Nada de visual infantil.

@@ -851,6 +851,26 @@
     featOn = false;
   }
 
+  // Plays a CSS animation from its start.
+  function again(el, name) {
+    el.classList.remove(name);
+    void el.offsetWidth;
+    el.classList.add(name);
+  }
+  // 出玉: steel balls pour over the screen.
+  function pour(n) {
+    if (reduced()) return;
+    const box = $('pour');
+    box.replaceChildren(...Array.from({ length: n }, () => {
+      const ball = document.createElement('i');
+      ball.style.setProperty('--x', String(Math.round(Math.random() * 96)));
+      ball.style.setProperty('--d', String(Math.round(Math.random() * n * 26)));
+      return ball;
+    }));
+    again(box, 'on');
+    setTimeout(() => box.replaceChildren(), n * 26 + 1200);
+  }
+
   function showPop(kind, key, vars) {
     pop.dataset.kind = kind;
     i18n.put(pop, key, vars);
@@ -1412,6 +1432,7 @@
     async spin(e) {
       applyMode(e.mode, e.jitanLeft, e.odds);
       if (riichiOn) return;
+      again($('feed'), 'drop'); // a ball falls into the start pocket: that is what spins the reels
       const { kind, color } = e.indicator;
       setCabinet(null, e.stage.guaranteed ? 'kakuteiShort' : '');
       // 先読み: a hot effect lights the screen edge before anything else.
@@ -1542,6 +1563,7 @@
       }
       roundEndsAt = e.roundEndsAt;
       setScene('round');
+      pour(70);
       if (mode === 'full') await sleep(FEVER_MS - 1800);
       // Ch. 187: Hakari calls for the music to start.
       showPop('kakutei', 'musicStart');
@@ -1585,6 +1607,7 @@
       if (green) setCabinet(null, 'testsGreen');
       showPop('bonus', 'bonus');
       sound.bonus();
+      pour(26);
       await sleep(green ? 2200 : 600);
       if (green) setCabinet(null, 'unlimited');
     },
@@ -1647,6 +1670,7 @@
     },
   };
 
+  const calmDown = () => setCabinet(riichiOn ? 'riichi' : null, riichiOn ? 'riichi' : '');
   const stillWaiting = () => !lastSessions || !lastSessions.list.length || lastSessions.list.some((s) => s.state === 'waiting');
 
   // ---------- Queue ----------
@@ -1706,7 +1730,12 @@
     if (e.type === 'hello') return hello(e);
     if (e.type === 'config') return applyConfig(e.config);
     raiseFor(e.type);
-    if (e.type === 'sessions') return renderSessions(e);
+    if (e.type === 'sessions') {
+      renderSessions(e);
+      // Answered: the machine stops calling, whatever comes next.
+      if (cabinet === 'attention' && !stillWaiting()) calmDown();
+      return;
+    }
     if (e.type === 'usage') return renderUsage(e.usage);
     if (e.type === 'day') {
       lastDay = e;
@@ -1724,7 +1753,7 @@
       ticker.classList.toggle('bad', Boolean(e.failure));
     }
     if (e.type === 'status') {
-      if (cabinet === 'attention' || cabinet === 'done') setCabinet(riichiOn ? 'riichi' : null, riichiOn ? 'riichi' : '');
+      if (cabinet === 'done') calmDown();
       return;
     }
     if (!handlers[e.type]) return;

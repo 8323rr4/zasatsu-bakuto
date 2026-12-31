@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.0
+
+Closer to the manga, and more use while you work.
+
+### Your turn, at once
+
+* A permission request shows the moment it opens, with what the agent wants to do; before, it took about 6 seconds and said only that Claude needed you. It stays on screen, above even the jackpot, until you answer, whatever subagents do meanwhile.
+* Permission, question, plan ready, usage limit, API error, signed out and Esc are told apart. A turn that ends with tasks still running says so. "Signed in" and the like no longer call you.
+* Answer permissions on the machine (off by default): the whole request with **Allow** and **Deny**. A click on a line opens the conversation in the Claude app or brings its terminal window forward (Windows and macOS).
+* System notifications: only while the machine is hidden or always, end of turn after a minute, every turn or never, and quiet for a while. Shortcuts: Ctrl+Alt+Z and Ctrl+Alt+X.
+
+### What really happened
+
+* Results are read from PowerShell too, from many more runners, and through pipes. `npm test | tail` no longer turns red tests green; when nobody can tell, the machine says so.
+* The line names the test that broke or the first error, the files and lines changed, the commit, push or pull request, subagents, compaction, the model, and what the agent said at the end. Whoever waits for you comes first.
+* The context in use also shows for conversations in the desktop app (Claude Code 2.1.345 or newer).
+
+### Hakari's rules
+
+* 疑似連 is what it is in chapter 187: a failure is damage, and doing it again rewinds the sequence and undoes it.
+* A confirmed jackpot is confirmed: red tests only put it off until the next green ones.
+* Builds and checks play a リーチ, and notices can develop into one by themselves.
+* Each リーチ tells its story in three beats, drawn for this project. The opening starts at the hand sign, the rules arrive as a flood of useless detail, balls hit the machine, and each mode has its own weather and sound.
+* The 4:11 round plays music written for this project (your `round.mp3` still wins).
+
+### The hall's counter
+
+* Spins since the last jackpot, streak, record and one bar per jackpot. 連チャン follows the odds, not your turns: a break no longer resets it.
+* The day's real results on the machine, a data page with two weeks and the last jackpots, and 15 goals for work that came out right.
+
+### At home on your computer
+
+* One command to install, `ryoiki doctor` to repair, `ryoiki uninstall --all` to leave nothing behind. The commands speak Portuguese or English.
+* Pick the monitor; open with Windows if you want.
+* Electron 45, with no known vulnerabilities. The fonts are bundled, so the screen calls nobody. The server also refuses reads from other sites, and a malformed address can no longer bring it down.
+* An older Claude Code no longer opens with warnings about events it does not know.
+* New icon, drawn for this project.
+* Needs Node 22.12 or newer.
+
+After updating, run `ryoiki install` once so the new events are connected.
+
 ## 0.2.0
 
 The show no longer hides what you wanted to know.

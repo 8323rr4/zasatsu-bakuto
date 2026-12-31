@@ -13,9 +13,9 @@
 
 <p align="center">
   <a href="https://github.com/8323rr4/zasatsu-bakuto/actions/workflows/test.yml"><img alt="test" src="https://github.com/8323rr4/zasatsu-bakuto/actions/workflows/test.yml/badge.svg" /></a>
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-ffd23f?style=flat-square" />
-  <img alt="Node.js 20+" src="https://img.shields.io/badge/node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" />
-  <img alt="Electron" src="https://img.shields.io/badge/electron-33-47848F?style=flat-square&logo=electron&logoColor=white" />
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-ffd23f?style=flat-square" />
+  <img alt="Node.js 22+" src="https://img.shields.io/badge/node.js-22%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" />
+  <img alt="Electron" src="https://img.shields.io/badge/electron-45-47848F?style=flat-square&logo=electron&logoColor=white" />
   <img alt="Uses Claude Code hooks" src="https://img.shields.io/badge/Claude%20Code-hooks-D97757?style=flat-square" />
   <img alt="100% local events" src="https://img.shields.io/badge/events-100%25%20local-2ea44f?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" />
@@ -29,9 +29,9 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
   <tr>
     <td align="center" width="20%"><h3>1/239</h3><sub>jackpot odds on every tool call, as on the rule sheet</sub></td>
     <td align="center" width="20%"><h3>4:11</h3><sub>round when green tests hit the 大当たり</sub></td>
-    <td align="center" width="20%"><h3>7</h3><sub>test runners recognized, from npm to gradle</sub></td>
+    <td align="center" width="20%"><h3>30+</h3><sub>test runners recognized, in Bash and PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>agent events leaving your PC: everything on 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>81</h3><sub>tests running on Linux, Windows and macOS</sub></td>
+    <td align="center" width="20%"><h3>131</h3><sub>tests running on Linux, Windows and macOS</sub></td>
   </tr>
 </table>
 
@@ -39,15 +39,17 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
 
 ## What it does for you
 
-* **Shows what the agent is doing, without you watching the terminal.** Editing a file closes the シャッター doors, reading or running a command lights a reserve ball, failing and recovering becomes ×2, ×3, ×4. You get it at a glance.
-* **Tells you when tests pass or break, without leaving it to luck.** Running `npm test`, `pytest`, `go test`, `cargo test`, `dotnet test`, `mvn test` or `gradle test` becomes a リーチ. Green tests can hit the 4:11 jackpot; red tests are a ハズレ. The real result always stays on the conversation line (**✓ 12**, **✗ 1/12**), and green tests that lose the draw say **"Miss, but the tests passed"**.
+* **Shows what the agent is doing, without you watching the terminal.** Editing a file closes the シャッター doors, reading or running a command throws a reserve ball, a failure is a blow, and doing again what failed undoes the damage: ×2, ×3, ×4. The conversation line tells the files and lines changed, the commit, push or PR, the subagents and, at the end, the agent's last sentence.
+* **Tells you when tests pass or break, without leaving it to luck.** Running the tests (`npm test`, `pytest`, `go test`, `cargo test`, `dotnet test`, `mvn`, `gradle` and dozens more) becomes a リーチ. Green tests can hit the 4:11 jackpot; red tests are a ハズレ. The real result always stays on the line (**✓ 12**, **✗ 1/12**) with the name of the test that broke, and green tests that lose the draw say **"Miss, but the tests passed"**. When a pipe hides the result (`npm test | tail`), the machine reads the text; when nobody can tell, it says so.
 * **Shows builds, linters and type checks.** `npm run build`, `tsc`, `eslint`, `cargo clippy`, `go vet` and the like leave **build ✓**, **lint ✗** or **tsc ✓** on the line.
-* **Tells you when the agent needs you.** A request for permission or an answer shows as **あなたの番 · conversation name**, with a chime. In discreet mode, or with the machine hidden, a system notification comes too.
-* **Warns when an agent may be stuck.** A conversation working with no event for 5 minutes turns orange: **silent for N min: long command or stuck?** (with a system notification if the machine is discreet or hidden). After 15 minutes with nothing, the line stops saying it is working: the turn was interrupted (Esc sends no end). Each line also shows how long its turn has run (⏱ 4m).
-* **Follows every conversation at once.** Each conversation in progress gets a line with its project, name, what it is doing and its last action. The list grows and shrinks by itself, and clicking a line with ↗ opens that conversation in the Claude app.
+* **Tells you at once that the agent needs you, and why.** Permission, question, plan ready, usage limit, error and Esc are different things on screen. The **あなたの番** bar shows what the agent wants to do, stays above even the jackpot and only goes when you answer. A system notification and an end-of-turn notice are there too if you want them.
+* **Lets you act from there.** A click opens the conversation in the Claude app or brings its terminal window forward (Windows and macOS). If you switch on **Answer permissions on the machine**, it shows the whole request with **Allow** and **Deny**. Shortcuts: **Ctrl+Alt+Z** shows or hides it, **Ctrl+Alt+X** goes to whoever waits for you.
+* **Warns when an agent may be stuck.** A conversation working with no event for 5 minutes turns orange: **silent for N min: long command or stuck?** (with a system notification if the machine is discreet or hidden). After 15 minutes with nothing, the line stops saying it is working. Each line also shows how long its turn has run (⏱ 4m).
+* **Follows every conversation at once.** Each conversation in progress gets a line with its project, name, what it is doing and its last action. Whoever waits for you comes first. The list grows and shrinks by itself.
 * **Shows how much of your plan you have used.** Two pies on the machine: the 5-hour session and the week, with the time left until each resets. Each conversation shows how much of its context window is in use (**ctx 82%**, red from 80%).
-* **Counts your day.** `ryoiki status` tells how many turns the agents worked, how many tests and builds passed or broke, and **how long the agents sat waiting for you** (from あなたの番 or the end of a turn until the agent works again; waits over 30 minutes count as you being away, not as waiting), today and over the last 7 days. The tray menu shows today's summary. Counting happens while the domain is open. `ryoiki status` also checks that the hooks are installed and point at this folder (if you move the folder, it tells you to run `ryoiki install` again).
-* **Stays out of your way.** The overlay lets clicks through, never blocks or slows the agent, and has a **discreet mode** (small, silent, translucent) for the work computer.
+* **Counts your day and your week.** Green and red tests, fixes, commits and **how long the agents sat waiting for you** show on the machine; a click opens the data page, with the last 14 days, the last jackpots and the goals. `ryoiki status` says the same in the terminal. Counting happens while the domain is open.
+* **Has goals worth having.** There are 15, for work that came out right: what broke and was fixed, commits with the tests green, days with green tests (not in a row). None rewards using more, and resting costs nothing.
+* **Stays out of your way.** The overlay lets clicks through and never blocks or slows the agent (the one exception is answering permissions on the machine, which is off by default). It has a **discreet mode** (small, silent, translucent) and a **quiet for a while** that ends by itself.
 * **Is faithful to the manga.** The rules come from the CR私鉄純愛列車 rule sheet Hakari shows in chapter 183 and the fights in chapters 182 to 190. Japanese always stays on screen, with a translation underneath in English or Portuguese.
 
 ## What it looks like
@@ -70,25 +72,23 @@ You knew the tests passed and that another conversation needed you, without open
 | **build ✓ / lint ✗ / tsc ✓** on a line | The last build, lint or type check |
 | **ctx 82%** on a line | How much of the conversation's context window is in use |
 | Orange line, **silent for N min** | The agent is in a long command, or stuck |
-| **×2 / ×3 / ×4** | A tool failed and the agent is recovering |
-| **あなたの番 · name** | The agent is waiting for your permission or your answer |
+| **×2 / ×3 / ×4** | The agent did again what had failed |
+| **あなたの番 · name** | The agent is waiting for you; the bar says why and what it wants to do |
+| **呪力切れ** / **術式不発** | Stopped at the usage limit / by an API error or a signed-out account |
 | The domain closes | Every conversation finished its turn |
 | Two pies: Session and Week | How much of your plan is used (comes from Claude Code in a terminal) |
 
 ## Get started in 3 steps
 
-You need [Node.js](https://nodejs.org) 20 or newer and [Claude Code](https://claude.com/claude-code).
+You need [Node.js](https://nodejs.org) 22.12 or newer and [Claude Code](https://claude.com/claude-code).
 
 ### 1. Install
 
 ```bash
-git clone https://github.com/8323rr4/zasatsu-bakuto.git
-cd zasatsu-bakuto
-npm install
-npm link
+npm install -g https://github.com/8323rr4/zasatsu-bakuto/archive/refs/heads/main.tar.gz
 ```
 
-`npm link` creates the `ryoiki` command. npm 11 may ask you to approve Electron's install script: `npm install-scripts approve electron`.
+This creates the `ryoiki` command. Run it again to update. If you would rather have the source: `git clone`, `npm install` and `npm link`.
 
 ### 2. Connect it to Claude Code
 
@@ -96,7 +96,7 @@ npm link
 ryoiki install
 ```
 
-Adds the hooks and the status line to `~/.claude/settings.json` and keeps a backup. If you already had a status line, it keeps showing as before; Zasatsu only reads the plan usage behind it and gives yours back on `ryoiki uninstall`. To connect a single project instead, use `ryoiki install --settings .claude/settings.json`.
+Adds the hooks and the status line to `~/.claude/settings.json` and keeps a backup. If you already had a status line, it keeps showing as before; Zasatsu only reads the plan usage behind it and gives yours back on `ryoiki uninstall`. To connect a single project instead, use `ryoiki install --settings .claude/settings.json`. Which events are connected depends on your Claude Code version, so an older one does not open with a warning about unknown events.
 
 ### 3. Open the domain
 
@@ -104,18 +104,23 @@ Adds the hooks and the status line to `~/.claude/settings.json` and keeps a back
 ryoiki tenkai
 ```
 
-**領域展開.** The machine appears in the corner of the screen and an icon shows up in the tray. Start a new Claude Code conversation and work as usual: the machine wakes up on your first prompt. To see everything working first, run `ryoiki demo`.
+**領域展開.** The first time, it downloads Electron (about 110 MB). The machine appears in the corner of the screen and an icon shows up in the tray. Start a new Claude Code conversation and work as usual: the machine wakes up on your first prompt. To see everything working first, run `ryoiki demo`.
 
 | Command | In the manga | What it does |
 |---|---|---|
 | `ryoiki tenkai` | **領域展開** Domain Expansion | Opens the domain: overlay and tray icon |
 | `ryoiki kaijo` | **領域解除** Dispelling the domain | Closes the domain |
-| `ryoiki install` / `ryoiki uninstall` | | Adds or removes the Claude Code hooks (only this project's) |
+| `ryoiki install` | | Adds the Claude Code hooks (only this project's) |
+| `ryoiki doctor` | | Finds what is wrong, repairs it and opens the domain |
 | `ryoiki demo` | | Plays a scripted session |
 | `ryoiki guide` | **遊び方** How to play | Opens the guide and glossary |
 | `ryoiki settings` | | Opens the settings |
-| `ryoiki status` | | Tells you whether the domain is open and sums up the day: turns, tests, builds and time waiting for you |
+| `ryoiki data` | **データ** Data | Opens the week, the last jackpots and the goals |
+| `ryoiki status` | | Tells you whether the domain is open, whether anything is missing, and sums up the day |
 | `ryoiki serve` | | Server only, for OBS |
+| `ryoiki uninstall` | | Removes the hooks and the Windows start-up entry (`--all` deletes your data too) |
+
+The commands speak English or Portuguese, following your computer.
 
 ## Going further
 
@@ -126,10 +131,12 @@ Right-click the tray icon → **Settings…** (or double-click it), or run `ryoi
 * **Discreet mode:** mini machine, no sound, nothing full screen, a little translucent. Switch it off and everything comes back as it was.
 * **Machines:** **One for all** (default), where every conversation spins the same machine and the totals are saved, or **One per conversation**, where each has its own and the screen follows the one you last wrote to.
 * **Conversation lines:** one line per conversation in progress, up to 1, 2 or 3, or **Unlimited** (default), which grows up to the edge of the screen and shows "N more conversations" for the rest.
-* **System notification:** when an agent needs you and the machine is in discreet mode or hidden (on by default).
+* **When to call you:** system notifications only while the machine is discreet or hidden (default) or always; an end-of-turn notice for long turns (default), every turn or none; quiet for 30 minutes, 1 or 2 hours; and **Answer permissions on the machine**.
+* **Answer permissions on the machine** (off by default): the permission hook waits for your click for up to 30 seconds, then Claude Code asks as usual. It only shows when the request fits whole on screen. Switching it on changes only this project's permission hook in `settings.json`.
+* **Shortcuts, screen and start-up:** Ctrl+Alt+Z and Ctrl+Alt+X, which monitor the machine is on (tray) and opening with Windows.
 * **On screen:** layout (**Normal**, **Compact** or **Mini**), size, corner, opacity, **always on top** of other windows (on by default: it stays above windows and comes back to the front if one covers it, but never over the taskbar, the Start menu or the tray icons) and dimming when idle.
 * **What appears:** Domain Expansion and jackpot full screen, on the machine only or off; motion; and each part of the machine.
-* **Sound:** mute everything, volume, machine sounds, Japanese announcer and your music files.
+* **Sound:** mute everything, volume, machine sounds, Japanese announcer and music.
 * **Language:** Japanese stays on screen, with a translation underneath in English or Portuguese, following your computer, or Japanese only.
 
 The tray menu has the most used shortcuts in the same order.
@@ -140,7 +147,7 @@ Claude Code's status line receives your plan usage, and the machine shows it as 
 
 ### Sound and motion
 
-The app ships no recordings of real machines. It synthesises the sounds of a pachinko parlour: the rising **キュイン** on a gold or rainbow effect, the rain of steel balls, the jackpot fanfare and the clank of the シャッター door. The **Japanese announcer** calls out リーチ!, 大当たり! and 確定! with a Japanese voice installed on the computer (on Windows: Settings → Time & language → Speech → Add voices → Japanese).
+The app ships no recordings of real machines. It synthesises the sounds of a pachinko parlour: the rising **キュイン** on a gold or rainbow effect, the rain of steel balls, the jackpot fanfare and the clank of the シャッター door. Each mode sounds different (bells in 確変, rails in 時短), and the 4:11 round plays **music composed for this project**, which drops to the background after half a minute. The **Japanese announcer** calls out リーチ!, 大当たり! and 確定! with a Japanese voice installed on the computer (on Windows: Settings → Time & language → Speech → Add voices → Japanese).
 
 The **smart Domain Expansion** (default) opens full screen the first time and after 10 quiet minutes; otherwise it plays on the machine. If your system asks for less motion, effects stay on the machine and nothing shakes or flashes hard.
 
@@ -155,7 +162,7 @@ Any of `.png .jpg .webp .gif` for images and `.mp3 .ogg .wav .m4a` for audio.
 
 | File name | Used for |
 |---|---|
-| `round.mp3` | Plays from the jackpot until the 4:11 round ends (and repeats if shorter) |
+| `round.mp3` | Plays instead of the app's music, from the jackpot until the 4:11 round ends (and repeats if shorter) |
 | `intro.png` | Background art behind 坐殺博徒 |
 | `jackpot.png` | Art on the jackpot screen |
 | `reel-1.png` … `reel-7.png` | Art on each reel number |
@@ -199,7 +206,7 @@ Claude Code works out of the box, but the machine does not depend on it: it list
 | `PreToolUse` | The agent is about to use a tool | Spins; a test command starts a リーチ |
 | `PostToolUse` | The tool finished | A notice effect; for tests, the result decides |
 | `PostToolUseFailure` | The tool failed | 疑似連 (×2, ×3, ×4) |
-| `Notification` | The agent needs you | あなたの番 |
+| `PermissionRequest` or `Notification` | The agent needs you | あなたの番 |
 | `Stop` | The agent finished its turn | The domain closes |
 
 Fields read: `session_id`, `cwd` (project name), `prompt` (title), `tool_name`, `tool_input.command` and `tool_response.stdout` (summaries such as `12 passed` or `1 failed`).
@@ -227,14 +234,15 @@ The agent's events are the fight. Each rule comes from the rule sheet Hakari sho
 | **領域展開**, the sure-hit effect transfers the rules (ch. 182, 187) | You send a prompt, or the agent acts while no domain is open |
 | Every spin draws the jackpot at **約1/239** (rule sheet) | Every finished tool call |
 | Notice effects 予告演出: **シャッター** doors and **保留玉** balls (rule sheet) | Edit/Write open the doors; other tools, the balls |
-| **疑似連** redoes the sequence, ×2, ×3, ×4, and often fails outside 確変 (ch. 187) | A failed tool call the agent recovers from |
+| **疑似連** redoes the sequence and undoes the damage, ×2, ×3, ×4, and often fails outside 確変 (ch. 187) | The agent does again what had failed |
 | Colours **緑 < 赤 < 金**; **虹色 or ×4 confirm the jackpot** (rule sheet) | The colour of each effect |
-| **リーチ** only after an effect, with 4 scenarios: 交通系IC ★☆☆, 座席争奪 ★★☆, うっかり特快 ★★☆, 華金終電 ★★★ (rule sheet, ch. 183) | Tests running, or a won 1/239 draw |
+| **リーチ** only after an effect, with 4 scenarios: 交通系IC ★☆☆, 座席争奪 ★★☆, うっかり特快 ★★☆, 華金終電 ★★★ (rule sheet, ch. 183) | Tests, a build or a check running, a notice that develops, or a won 1/239 draw |
 | チャンスアップ: 夢背景, 天ノ川カットイン, 群予告 (rule sheet) | During the リーチ, more often when it will hit |
-| **ハズレ** sends the stage back to the start (ch. 183) | Red tests, or a scenario that fails |
+| **ハズレ** sends the stage back to the start (ch. 183) | Red tests, or a scenario that fails. If the jackpot was already **確定**, it waits for the next green |
 | **大当たり**: the domain disappears for **4:11** of unlimited cursed energy, the length of *Admiring You*, with automatic reverse cursed technique (ch. 186 to 189) | Green tests with a winning scenario |
 | Odd triple → **確変** until the next jackpot; even → **時短** for 70 or 30 spins; **確変突入率 約75%**; sometimes **潜伏確変** (rule sheet, ch. 187, 189) | Every jackpot; the mode badge shows the current odds |
-| **領域解除**, the 連チャン resets | Every conversation ends its turn without a jackpot |
+| **連チャン**: jackpots in a row without going back to normal odds | Counts from one turn to the next: stopping work does not reset it |
+| **領域解除** | Every conversation ends its turn without a jackpot |
 
 <details>
 <summary><strong>Where the sources are silent</strong></summary>
@@ -242,7 +250,9 @@ The agent's events are the fight. Each rule comes from the rule sheet Hakari sho
 * Numbers 3 (Yume, 夢) and 4 (Hiro, 空) carry the characters from chapter 183; the other numbers get the rest of the *Private Pure Love Train* cast.
 * Increased probability is 1/24; a 疑似連 fails half the time outside it (10% inside); 潜伏確変 follows 25% of even jackpots. The manga gives no numbers for these.
 * The rule sheet says "4回目", and pachinko counts 疑似連 from ×2, so the machine confirms at ×4.
-* Seat Struggle Riichi's story was never shown, so its lines are made up.
+* Seat Struggle Riichi's story was never shown, so its scene is made up. The drawings and short lines of the other three are ours too; what happens in each comes from the manga.
+* Hakari's Domain Expansion has not been animated yet (as of December 2026): rhythm, colours and sounds are this project's reading of the manga.
+* How often each colour of notice develops into a リーチ (3%, 12%, 40%) is our choice; the manga only says one or more notices are needed.
 * Mapping agent events to fight events (tests = リーチ, failures = 疑似連) is this project's own choice.
 * Test results come from the hook itself: a failed Bash call is red, and summaries such as `12 passed`, `1 failed` or `test result: ok` decide the rest.
 
@@ -255,23 +265,23 @@ The agent's events are the fight. Each rule comes from the rule sheet Hakari sho
 | Piece | What it does |
 |---|---|
 | **`ryoiki`** (`bin/ryoiki.js`) | The command line: `tenkai`, `kaijo`, `install`, `demo`, `guide`, `settings`, `status`, `serve` |
-| **Hook** (`src/hook.js`) | Forwards every Claude Code event and leaves at once: never prints, never blocks, always exits 0 |
+| **Hook** (`src/hook.js`) | Forwards every Claude Code event and leaves at once, always with exit code 0. It only waits if you switch on answering permissions on the machine |
 | **Classifier** (`src/classify.js`) | Turns the raw event into a signal (`tool-done`, `test-start`, `attention`…) and reads test results |
 | **Game** (`src/game.js`) | Hakari's rules: the 1/239 draw, effects, リーチ, jackpot, 確変 and 時短 |
 | **Machines** (`src/machine.js`, `src/each.js`) | One machine for every conversation, or one per conversation |
-| **Conversations** (`src/sessions.js`, `src/links.js`) | The conversation lines (state, turn time, silence, last results, context) and each one's link to the Claude app |
-| **Day** (`src/daily.js`) | Turns, tests, builds and time waiting for you, per day (`GET /stats`, `ryoiki status`) |
+| **Reading** (`src/commands.js`, `src/results.js`, `src/reading.js`) | Understands the command line, test and build results, the error, the commit and the last sentence |
+| **Conversations** (`src/sessions.js`, `src/links.js`, `src/terminal.js`) | The conversation lines (state, turn time, silence, last results, context) and each one's link to the Claude app |
+| **Day and goals** (`src/daily.js`, `src/feats.js`) | Turns, tests, fixes and time waiting for you, per day, and the goals (`GET /stats`) |
 | **Server** (`src/server.js`) | Takes the events in, keeps the totals and streams everything to the screens |
 | **Overlay** (`public/`) | The machine on screen, in plain HTML, CSS and JS, plus the guide and settings; `public/lines.js` builds the real-result chips |
 | **Desktop** (`src/electron-main.js`) | The transparent window that lets clicks through, and the tray icon |
 
-Nothing leaves your computer: everything runs on `127.0.0.1`, with no telemetry and no account. The server refuses pages from other sites and host names other than `127.0.0.1` or `localhost`, so a website cannot read what the machine shows. The day summary is kept in `~/.zasatsu-bakuto/daily.json` (last 14 days). For the conversation links, the app reads, on your computer, only each conversation's id from the Claude app's files.
+Nothing leaves your computer: everything runs on `127.0.0.1`, with no telemetry and no account. The server refuses pages from other sites and host names other than `127.0.0.1` or `localhost`, so a website cannot read what the machine shows. The fonts are included, so not even the screen calls the internet; only the first opening downloads Electron. The `~/.zasatsu-bakuto` folder holds your settings, the totals, the goals and the numbers of each day (five weeks): counts, never the text of your conversations. For the links, the app reads only each conversation's id from the Claude app's files; for the context in use, only the token count at the end of the conversation's own file. To bring a terminal forward, it keeps the window's process number in memory.
 
 To check your setup at any time:
 
 ```bash
-npm test
-ryoiki status
+ryoiki doctor
 ```
 
 ## Repository layout
@@ -280,7 +290,7 @@ ryoiki status
 zasatsu-bakuto/
 ├── bin/ryoiki.js          # Command line
 ├── src/                   # Hook, classifier, game, machines, server and desktop app
-├── public/                # Overlay, guide, settings and icon
+├── public/                # Overlay, guide, data, settings, fonts and icon
 ├── scripts/               # Renders the icon and the machine on the site
 ├── assets/                # README animations
 ├── docs/                  # Project site (GitHub Pages), README icon and the animation prompt
@@ -295,6 +305,7 @@ npm test            # node:test, no extra dependencies
 npm run serve       # then open http://127.0.0.1:4111/?preview
 npm start           # Electron overlay
 npm run icon        # renders the icon again from public/icon-render.js
+npm run fonts       # rebuilds the bundled fonts after changing Japanese text
 npm run page        # copies the overlay from public/ into the site's machine (docs/maquina/)
 ```
 
@@ -304,7 +315,7 @@ To track down a sound that played when it should not, run with `ZASATSU_SOUND_LO
 
 * Theme packs: swappable reels, sounds and jackpot screen
 * Adapters for Codex CLI, Gemini CLI, Cursor and Aider
-* An npm package, so `npx zasatsu-bakuto` works without cloning
+* An npm package, to install it by name
 
 ## Credits
 
@@ -320,7 +331,7 @@ Named after Kinji Hakari's Domain Expansion in Jujutsu Kaisen, the sorcerer who 
 
 ## Notice
 
-Fan project, not affiliated with Jujutsu Kaisen, Gege Akutami, Shueisha or MAPPA, nor with Anthropic (Claude and Claude Code are trademarks of Anthropic). It ships no official art or music: everything is drawn in CSS and the sounds are synthesised. Files you add to the `custom` folder stay on your machine, and you are responsible for having the rights to them.
+Fan project, not affiliated with Jujutsu Kaisen, Gege Akutami, Shueisha or MAPPA, nor with Anthropic (Claude and Claude Code are trademarks of Anthropic). It ships no official art or music: the scenes, the icon and the music were made for this project and the sounds are synthesised. The fonts Dela Gothic One and Yuji Boku have an open licence (OFL, in `public/fonts/OFL.txt`). Files you add to the `custom` folder stay on your machine, and you are responsible for having the rights to them.
 
 ## License
 
