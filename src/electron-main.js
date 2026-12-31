@@ -162,12 +162,13 @@ function openPage(name, page, title, size) {
   win.on('closed', () => { delete windows[name]; });
 }
 const openSettings = () => openPage('settings', 'settings.html', 'Idle Death Gamble · Settings', { width: 620, height: 840 });
+const openData = () => openPage('data', 'data.html', 'Idle Death Gamble · データ', { width: 780, height: 860 });
 const openGuide = () => openPage('guide', 'guide.html', 'Idle Death Gamble · 遊び方', { width: 760, height: 860 });
 
 // Tray menu in the computer's language.
 const MENU_TEXT = {
-  en: { guide: 'How to play (guide)', lines: 'Conversation lines', off: 'Off', all: 'Unlimited', machines: 'Machines', shared: 'One for all', each: 'One per conversation', onTop: 'Always on top', settings: 'Settings…', demo: 'Play demo', discreet: 'Discreet mode', layout: 'Layout', normal: 'Normal', compact: 'Compact', mini: 'Mini', mute: 'Mute', show: 'Show overlay', quit: 'Quit', notify: 'System notifications', today: 'Today', turns: 'turns', waited: 'waited for you' },
-  pt: { guide: 'Como jogar (guia)', lines: 'Linhas de conversa', off: 'Desligado', all: 'Ilimitado', machines: 'Máquinas', shared: 'Uma para todas', each: 'Uma por conversa', onTop: 'Sempre na frente', settings: 'Configurações…', demo: 'Tocar a demo', discreet: 'Modo discreto', layout: 'Formato', normal: 'Normal', compact: 'Compacto', mini: 'Mini', mute: 'Silenciar', show: 'Mostrar overlay', quit: 'Sair', notify: 'Notificações do sistema', today: 'Hoje', turns: 'turnos', waited: 'esperando você' },
+  en: { data: 'Your data and goals', guide: 'How to play (guide)', lines: 'Conversation lines', off: 'Off', all: 'Unlimited', machines: 'Machines', shared: 'One for all', each: 'One per conversation', onTop: 'Always on top', settings: 'Settings…', demo: 'Play demo', discreet: 'Discreet mode', layout: 'Layout', normal: 'Normal', compact: 'Compact', mini: 'Mini', mute: 'Mute', show: 'Show overlay', quit: 'Quit', notify: 'System notifications', today: 'Today', turns: 'turns', waited: 'waited for you' },
+  pt: { data: 'Seus dados e metas', guide: 'Como jogar (guia)', lines: 'Linhas de conversa', off: 'Desligado', all: 'Ilimitado', machines: 'Máquinas', shared: 'Uma para todas', each: 'Uma por conversa', onTop: 'Sempre na frente', settings: 'Configurações…', demo: 'Tocar a demo', discreet: 'Modo discreto', layout: 'Formato', normal: 'Normal', compact: 'Compacto', mini: 'Mini', mute: 'Silenciar', show: 'Mostrar overlay', quit: 'Sair', notify: 'Notificações do sistema', today: 'Hoje', turns: 'turnos', waited: 'esperando você' },
 };
 
 // The day at a glance: turns, tests and how long agents waited for you.
@@ -192,8 +193,9 @@ function buildMenu() {
   // the machine on screen.
   return Menu.buildFromTemplate([
     { label: '坐殺博徒 · Idle Death Gamble', enabled: false },
-    { label: todayLine(t), enabled: false },
+    { label: todayLine(t), click: openData },
     { type: 'separator' },
+    { label: `データ · ${t.data}`, click: openData },
     { label: `遊び方 · ${t.guide}`, click: openGuide },
     { type: 'separator' },
     { label: t.discreet, type: 'checkbox', checked: cfg.discreet, click: (item) => domain.setConfig({ discreet: item.checked }) },
@@ -292,7 +294,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
 
   domain = createDomainServer({
-    onOpenWindow: (name) => (name === 'guide' ? openGuide() : openSettings()),
+    onOpenWindow: (name) => ({ guide: openGuide, data: openData }[name] || openSettings)(),
     onQuit: () => app.quit(),
     onOpenLink: (link) => shell.openExternal(link),
     onPointer: takeClicks,

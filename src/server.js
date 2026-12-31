@@ -11,7 +11,8 @@ const { createGame } = require('./game');
 const { createMachine, QUIET } = require('./machine');
 const { createEach } = require('./each');
 const { createLinks } = require('./links');
-const { createDaily } = require('./daily');
+const { createDaily, dayKey } = require('./daily');
+const { createFeats } = require('./feats');
 const { contextFrom } = require('./context');
 const { createSessions } = require('./sessions');
 const { demoScript, previewScript, seeded, DEMO_SEED } = require('./demo');
@@ -65,6 +66,7 @@ function createDomainServer({
   configFile = settings.CONFIG_FILE,
   machineFile = path.join(path.dirname(configFile), 'machine.json'),
   dailyFile = path.join(path.dirname(configFile), 'daily.json'),
+  featsFile = path.join(path.dirname(configFile), 'feats.json'),
   onBroadcast = () => {},
   onOpenWindow = null, // set by the desktop app: opens its settings / guide window
   onQuit = () => process.exit(0), // "ryoiki kaijo"; the desktop app quits Electron instead
@@ -88,8 +90,9 @@ function createDomainServer({
   const idleGame = createGame();
   const { sessions } = machine;
   const daily = createDaily({ saved: readSaved(dailyFile) });
+  const feats = createFeats({ dayKey, saved: readSaved(featsFile) });
   // What is on disk, per file, so an unchanged state is not written again.
-  const onDisk = new Map([[machineFile, JSON.stringify(machine.game.saved())], [dailyFile, JSON.stringify(daily.saved())]]);
+  const onDisk = new Map([[machineFile, JSON.stringify(machine.game.saved())], [dailyFile, JSON.stringify(daily.saved())], [featsFile, JSON.stringify(feats.saved())]]);
   let saveTimer = null;
 
   function write(file, value) {
@@ -109,6 +112,7 @@ function createDomainServer({
     saveTimer = null;
     write(machineFile, machine.game.saved());
     write(dailyFile, daily.saved());
+    write(featsFile, feats.saved());
   }
 
   // Hooks arrive several times a second; the disk only needs the latest.
@@ -179,21 +183,49 @@ function createDomainServer({
     return { type: 'usage', usage: session || week ? { session, week, at: usage.at } : null };
   }
 
+  // The day and the week in numbers, and the goal that is closest.
+  let lastDay = '';
+  function dayMessage() {
+    const { date, today, week } = daily.report();
+    const list = feats.list();
+    return { type: 'day', date, today, week, next: feats.next(), done: list.filter((f) => f.at).length, total: list.length };
+  }
+  function sendDay() {
+    const message = dayMessage();
+    const text = JSON.stringify(message);
+    if (text === lastDay) return;
+    lastDay = text;
+    broadcast(message);
+  }
+
+  // Goals and the day follow the machine that plays for everyone, in both
+  // ways to play. The demo never counts.
+  function count(events, unlocked = feats.noteEvents(events)) {
+    for (const e of events) if (e.type === 'jackpot') daily.jackpot();
+    if (unlocked.length && config.feats && !demoGame) broadcast({ type: 'feat', ids: unlocked });
+  }
+
   function hello() {
-    return { ...shown().snapshot(), config, who: currentWho(), sessions: sessionsMessage(), usage: usageMessage().usage, soundLog: SOUND_LOG };
+    return { ...shown().snapshot(), config, who: currentWho(), sessions: sessionsMessage(), usage: usageMessage().usage, day: dayMessage(), soundLog: SOUND_LOG };
   }
 
   // Resolve timers fire later; they always emit through the game that asked.
   function emit(events, source = shown(), who = null) {
-    if (source !== shown()) return events;
+    // A machine that is not on screen plays on, unseen: its draws still land.
+    const visible = source === shown();
     for (const e of events) {
-      log(`${e.type.padEnd(9)} ${e.label}${e.detail ? ` · ${e.detail}` : ''}`);
-      broadcast(who ? { ...e, who } : e);
+      if (visible) {
+        log(`${e.type.padEnd(9)} ${e.label}${e.detail ? ` · ${e.detail}` : ''}`);
+        broadcast(who ? { ...e, who } : e);
+      }
       if (e.resolveIn) {
         const timer = setTimeout(() => {
           resolveTimers.delete(timer);
-          emit(source.resolve(e.token), source, who);
-          if (source === machine.game) persist();
+          const later = emit(source.resolve(e.token), source, who);
+          if (source.isDemo) return;
+          if ((source === machine.game) === !perConversation()) count(later);
+          sendDay();
+          persist();
         }, e.resolveIn);
         resolveTimers.add(timer);
       }
@@ -220,10 +252,16 @@ function createDomainServer({
     if (!signal) return [];
     const startedAt = (sessions.find(signal.session) || {}).turnStartedAt;
     const { session, events } = machine.handle(signal);
-    if (!session.repeat) daily.note(signal, session.waited);
     // A repeated call for you, or a reminder, moves nothing.
     const quiet = session.repeat || QUIET.has(signal.kind);
     const own = each.handle(quiet ? { ...signal, kind: 'quiet' } : signal, session, sessions);
+    const played = perConversation() ? own.events : events;
+    let unlocked = [];
+    if (!session.repeat) {
+      const noted = feats.note(signal, played);
+      unlocked = noted.unlocked;
+      daily.note(signal, session.waited, noted);
+    }
     for (const e of [...events, ...own.events]) {
       if (e.type === 'turn-end') Object.assign(e, { line: sessions.summary(session), ranMs: startedAt ? Date.now() - startedAt : 0 });
       // What broke travels with the show, so the screen can name it.
@@ -231,22 +269,19 @@ function createDomainServer({
     }
     const who = whoOf(session);
     lastWho = who;
-    let played = events;
-    if (perConversation()) {
-      played = own.events;
-      if (own.switched && !demoGame) broadcast({ ...hello(), type: 'hello' });
-      if (own.onScreen && !demoGame) emit(own.events, own.game, who);
-      // A conversation that is not on screen still says it needs you.
-      else for (const e of own.events) if (e.type === 'attention') broadcast({ type: 'call', who, detail: e.detail });
-    } else if (demoGame) {
-      // The demo has the screen; a conversation that needs you still says so.
-      for (const e of events) if (e.type === 'attention') broadcast({ type: 'call', who, detail: e.detail });
-    } else {
-      emit(events, machine.game, who);
+    if (perConversation() && own.switched && !demoGame) broadcast({ ...hello(), type: 'hello' });
+    emit(events, machine.game, who);
+    emit(own.events, own.game, who);
+    // The demo, or another conversation, has the screen: one that needs you
+    // still says so.
+    if (demoGame || (perConversation() && !own.onScreen)) {
+      for (const e of played) if (e.type === 'attention') broadcast({ type: 'call', who, detail: e.detail });
     }
+    count(played, unlocked);
     readContext(payload, signal);
     persist();
     broadcast(sessionsMessage());
+    sendDay();
     return played;
   }
 
@@ -272,6 +307,7 @@ function createDomainServer({
   let demoTimers = [];
   function play(demo, steps, tailMs) {
     demoTimers.forEach(clearTimeout);
+    demo.isDemo = true;
     demoGame = demo;
     demoSessions = createSessions();
     broadcast({ ...demo.snapshot(), config, who: null, sessions: sessionsMessage() });
@@ -410,7 +446,7 @@ function createDomainServer({
 
     if (req.method === 'POST' && url.pathname === '/window') {
       const name = url.searchParams.get('name');
-      if (!['settings', 'guide'].includes(name)) return res.writeHead(400).end();
+      if (!['settings', 'guide', 'data'].includes(name)) return res.writeHead(400).end();
       if (!onOpenWindow) return res.writeHead(404).end();
       onOpenWindow(name);
       return res.writeHead(204).end();
@@ -522,7 +558,7 @@ function createDomainServer({
     // The day so far: turns, tests, builds and how long agents waited for you.
     if (req.method === 'GET' && url.pathname === '/stats') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(daily.report()));
+      return res.end(JSON.stringify({ ...daily.report(), days: daily.history(), feats: feats.list(), machine: { ...machine.game.snapshot().stats, mode: machine.game.snapshot().mode } }));
     }
 
     if (req.method === 'GET' && url.pathname === '/health') {

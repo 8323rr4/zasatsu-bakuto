@@ -47,9 +47,10 @@ const DEFAULTS = {
   notify: true, // system notifications: an agent needs you, stopped, or went silent
   notifyWhen: 'hidden', // hidden: only while the machine is discreet or hidden · always
   notifyDone: 'long', // a turn that ended: off | long (it ran a minute or more) | all
+  feats: true, // say it on the machine when a goal is reached (see feats.js)
   muted: false,
   discreet: false, // one switch for work: mini, silent, nothing full screen
-  show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, usage: true },
+  show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
   sound: { volume: 0.6, effects: true, music: true, voice: true },
   translation: 'auto', // auto | en | pt | ja (Japanese only)
   machines: 'shared', // shared: one machine for every conversation · each: one per conversation
@@ -78,7 +79,7 @@ function clean(input) {
     const n = Number(src[key]);
     if (Number.isFinite(n)) out[key] = Math.min(RANGES[key][1], Math.max(RANGES[key][0], n));
   }
-  for (const key of ['idleDim', 'onTop', 'notify', 'muted', 'discreet']) if (typeof src[key] === 'boolean') out[key] = src[key];
+  for (const key of ['idleDim', 'onTop', 'notify', 'feats', 'muted', 'discreet']) if (typeof src[key] === 'boolean') out[key] = src[key];
   if (src.lines === 'all' || (Number.isInteger(src.lines) && src.lines > 3)) out.lines = 'all';
   else if (Number.isInteger(src.lines) && src.lines >= 0) out.lines = src.lines;
   for (const key of Object.keys(DEFAULTS.show)) {

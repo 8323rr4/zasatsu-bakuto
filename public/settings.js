@@ -12,9 +12,9 @@
       settings: 'settings', game: 'Game', machine: 'On screen', corner: 'Corner', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right',
       size: 'Size', opacity: 'Opacity', idleDim: 'Dim after 90 s without activity', onTop: 'Always on top of other windows', calls: 'When to call you', notify: 'System notifications when an agent needs you, stops or goes silent', notifyWhen: 'When', notifyHidden: 'Machine discreet or hidden', notifyAlways: 'Always', notifyDone: 'When a turn ends', notifyLong: 'Over 1 min', notifyAll: 'Every one', appears: 'What appears',
       expansion: 'Domain Expansion 領域展開', jackpot: 'Jackpot 大当たり', full: 'Full screen', compact: 'On the machine', off: 'Off',
-      showCrest: 'Title and mode', showLamps: 'Lamps', showIndicators: '保留 / 疑似連 row', showTicker: 'Current tool', showStats: 'Counters', showUsage: 'Plan usage (session and week)',
+      showCrest: 'Title and mode', showLamps: 'Lamps', showIndicators: '保留 / 疑似連 row', showTicker: 'Current tool', showStats: 'Counters', showUsage: 'Plan usage (session and week)', showDay: 'The day and goals', feats: 'Say it on the machine when a goal is reached', dataTitle: 'データ · Your data and goals', dataHint: 'The week, day by day, the last jackpots and the goals.', dataOpen: 'Open',
       language: 'Language', translation: 'Translation under the Japanese', langAuto: 'Computer language', langJa: 'Japanese only (日本語のみ)',
-      sound: 'Sound', volume: 'Volume', effects: 'Machine sounds', music: 'Your music files (round / expansion)', muted: 'Mute everything',
+      sound: 'Sound', volume: 'Volume', effects: 'Machine sounds', music: 'Music (the 4:11 round, and your own files)', muted: 'Mute everything',
       art: 'Your art and music', folder: 'Folder:',
       names: 'Images: <code>intro.png</code>, <code>jackpot.png</code>, <code>reel-1.png</code> … <code>reel-7.png</code>. Music: <code>round.mp3</code> (plays during 4:11). Sounds that replace the built-in ones: <code>expand</code>, <code>riichi</code>, <code>kyuin</code>, <code>door</code>, <code>ball</code>, <code>consec</code>, <code>kakutei</code>, <code>jackpot</code>, <code>miss</code>, <code>heal</code> (.mp3/.ogg/.wav). Reload the overlay after adding files.',
       smart: 'Smart', smartHint: '<b>Smart</b>: full screen the first time, and again after 10 quiet minutes; on the machine the rest of the time.',
@@ -32,9 +32,9 @@
       settings: 'configurações', game: 'Jogo', machine: 'Na tela', corner: 'Canto', tl: 'Superior esquerdo', tr: 'Superior direito', bl: 'Inferior esquerdo', br: 'Inferior direito',
       size: 'Tamanho', opacity: 'Opacidade', idleDim: 'Escurecer após 90 s sem atividade', onTop: 'Sempre na frente das outras janelas', calls: 'Quando chamar você', notify: 'Notificações do sistema quando um agente precisar de você, parar ou ficar mudo', notifyWhen: 'Quando', notifyHidden: 'Máquina discreta ou escondida', notifyAlways: 'Sempre', notifyDone: 'Quando um turno acaba', notifyLong: 'Mais de 1 min', notifyAll: 'Todos', appears: 'O que aparece',
       expansion: 'Expansão de Domínio 領域展開', jackpot: 'Jackpot 大当たり', full: 'Tela cheia', compact: 'Só na máquina', off: 'Desligado',
-      showCrest: 'Título e modo', showLamps: 'Luzes', showIndicators: 'Linha 保留 / 疑似連', showTicker: 'Ferramenta atual', showStats: 'Contadores', showUsage: 'Uso do plano (sessão e semana)',
+      showCrest: 'Título e modo', showLamps: 'Luzes', showIndicators: 'Linha 保留 / 疑似連', showTicker: 'Ferramenta atual', showStats: 'Contadores', showUsage: 'Uso do plano (sessão e semana)', showDay: 'O dia e as metas', feats: 'Avisar na máquina quando uma meta for alcançada', dataTitle: 'データ · Seus dados e metas', dataHint: 'A semana, dia a dia, os últimos jackpots e as metas.', dataOpen: 'Abrir',
       language: 'Idioma', translation: 'Tradução embaixo do japonês', langAuto: 'Idioma do computador', langJa: 'Só japonês (日本語のみ)',
-      sound: 'Som', volume: 'Volume', effects: 'Sons da máquina', music: 'Suas músicas (rodada / expansão)', muted: 'Silenciar tudo',
+      sound: 'Som', volume: 'Volume', effects: 'Sons da máquina', music: 'Música (rodada de 4:11 e seus arquivos)', muted: 'Silenciar tudo',
       art: 'Sua arte e música', folder: 'Pasta:',
       names: 'Imagens: <code>intro.png</code>, <code>jackpot.png</code>, <code>reel-1.png</code> … <code>reel-7.png</code>. Música: <code>round.mp3</code> (toca durante os 4:11). Sons que substituem os da máquina: <code>expand</code>, <code>riichi</code>, <code>kyuin</code>, <code>door</code>, <code>ball</code>, <code>consec</code>, <code>kakutei</code>, <code>jackpot</code>, <code>miss</code>, <code>heal</code> (.mp3/.ogg/.wav). Recarregue o overlay depois de adicionar arquivos.',
       smart: 'Inteligente', smartHint: '<b>Inteligente</b>: tela cheia na primeira vez e de novo depois de 10 minutos parado; nas outras, só na máquina.',
@@ -88,6 +88,7 @@
     $('idleDim').checked = config.idleDim;
     $('onTop').checked = config.onTop !== false;
     $('notify').checked = config.notify !== false;
+    $('feats').checked = config.feats !== false;
     document.querySelectorAll('.seg').forEach((seg) => {
       seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(config[seg.dataset.key]))));
     });
@@ -141,6 +142,7 @@
   }
   $('idleDim').addEventListener('change', () => save({ idleDim: $('idleDim').checked }));
   $('onTop').addEventListener('change', () => save({ onTop: $('onTop').checked }));
+  $('feats').addEventListener('change', () => save({ feats: $('feats').checked }));
   $('notify').addEventListener('change', () => save({ notify: $('notify').checked }));
   document.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const value = 'num' in seg.dataset && b.dataset.v !== 'all' ? Number(b.dataset.v) : b.dataset.v;
@@ -164,16 +166,18 @@
     fetch(`/preview?kind=${b.dataset.preview}`, { method: 'POST' });
     say(words.playing);
   }));
-  // In the desktop app the guide opens in its own window; in a browser, here.
-  $('open-guide').addEventListener('click', async () => {
-    try {
-      const r = await fetch('/window?name=guide', { method: 'POST' });
-      if (r.ok) return;
-    } catch {
-      /* fall through */
-    }
-    location.href = 'guide.html';
-  });
+  // In the desktop app these open in their own window; in a browser, here.
+  for (const name of ['guide', 'data']) {
+    $(`open-${name}`).addEventListener('click', async () => {
+      try {
+        const r = await fetch(`/window?name=${name}`, { method: 'POST' });
+        if (r.ok) return;
+      } catch {
+        /* fall through */
+      }
+      location.href = `${name}.html`;
+    });
+  }
   $('demo').addEventListener('click', () => {
     fetch('/demo', { method: 'POST' });
     say(words.demoPlaying);
@@ -181,7 +185,7 @@
   $('reset').addEventListener('click', () => {
     save({
       position: 'br', scale: 1, opacity: 1, intro: 'smart', jackpot: 'full', idleDim: true, onTop: true, notify: true, muted: false,
-      show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, usage: true },
+      show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
       sound: { volume: 0.6, effects: true, music: true, voice: true },
       motion: 'auto',
       translation: 'auto',

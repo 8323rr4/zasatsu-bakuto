@@ -55,7 +55,7 @@
   // ---------- Settings (server config; URL parameters win, for OBS) ----------
   let cfg = {
     position: 'br', scale: 1, layout: 'normal', opacity: 1, intro: 'smart', jackpot: 'full', idleDim: true, muted: false,
-    show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, usage: true },
+    show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
     sound: { volume: 0.6, effects: true, music: true, voice: true },
     translation: 'auto',
     motion: 'auto',
@@ -271,6 +271,18 @@
         this.hiss(0.02 + Math.random() * 0.03, { at: Math.random() * seconds, vol: vol * (0.5 + Math.random()), freq: 3000 + Math.random() * 4000, q: 10 });
       }
     },
+    // Each mode has its own sound, so you hear where the machine is: the
+    // quiet station, bells climbing in 確変, wheels over the joints in 時短.
+    spin(mode) {
+      if (mode === 'increased') [1319, 1568, 1976].forEach((f, i) => this.tone(f, 0.12, { type: 'triangle', vol: 0.035, at: i * 0.055 }));
+      else if (mode === 'faster') [0, 0.07, 0.24, 0.31].forEach((at) => this.hiss(0.05, { at, vol: 0.06, type: 'lowpass', freq: 520, q: 2 }));
+    },
+    modeIn(mode) {
+      if (mode === 'increased') [659, 831, 988, 1319, 1661].forEach((f, i) => this.tone(f, i === 4 ? 0.7 : 0.14, { type: 'square', vol: 0.032, at: i * 0.09, filter: 4200 }));
+      else if (mode === 'faster') [784, 988, 784, 988].forEach((f, i) => this.tone(f, 0.2, { type: 'sine', vol: 0.05, at: i * 0.2 }));
+      else [659, 523, 392].forEach((f, i) => this.tone(f, 0.4, { type: 'sine', vol: 0.045, at: i * 0.22 }));
+    },
+    feat() { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.045, at: i * 0.08 })); },
     tick() { this.hiss(0.012, { vol: 0.03, type: 'highpass', freq: 5000, q: 1 }); },
     clack() {
       this.hiss(0.04, { vol: 0.12, freq: 1800, q: 3 });
@@ -396,6 +408,7 @@
   // ---------- Your own art and music (~/.zasatsu-bakuto/custom) ----------
   // The app ships no official assets. People who own them can drop files in
   // the custom folder; see README.
+  const OWN_MUSIC = 0.5; // the machine's own music sits under everything else
   const AUDIO_EXT = /\.(mp3|ogg|wav|m4a)$/i;
   const custom = {
     images: new Map(), // base name -> url
@@ -430,7 +443,10 @@
     // `from`: seconds already played (picking a round back up mid-way).
     play(key, { until, from = 0 } = {}) {
       const url = this.sounds.get(key);
-      if (!url || !musicOn()) return;
+      if (!musicOn()) return;
+      // Without a file of yours, the machine plays its own music (music.js).
+      if (!url && key === 'round') return this.own(until, from);
+      if (!url) return;
       this.stop(key);
       const a = new Audio(url);
       a.volume = cfg.sound.volume;
@@ -446,9 +462,22 @@
       // Only stop this very song: a later round may have started another one.
       if (until) setTimeout(() => this.audio.get(key) === a && this.stop(key), Math.max(0, until - Date.now()));
     },
-    playing(key) { return this.audio.has(key); },
-    setVolume(v) { for (const a of this.audio.values()) a.volume = v; },
+    synth: null,
+    own(until, from) {
+      sound.unlock();
+      if (!sound.ctx) return;
+      if (!this.synth) this.synth = window.RoundMusic.create(sound.ctx, sound.ctx.destination);
+      this.synth.start(cfg.sound.volume * OWN_MUSIC, from);
+      clearTimeout(this.synthEnd);
+      if (until) this.synthEnd = setTimeout(() => this.synth.stop(), Math.max(0, until - Date.now()));
+    },
+    playing(key) { return this.audio.has(key) || (key === 'round' && Boolean(this.synth && this.synth.playing())); },
+    setVolume(v) {
+      for (const a of this.audio.values()) a.volume = v;
+      if (this.synth) this.synth.setVolume(v * OWN_MUSIC);
+    },
     stop(key) {
+      if (key === 'round' && this.synth) this.synth.stop();
       const a = this.audio.get(key);
       if (a) a.pause();
       this.audio.delete(key);
@@ -575,7 +604,9 @@
     i18n.put($('lbl-spins'), 'spins');
     i18n.put($('lbl-jackpots'), 'jackpots');
     i18n.put($('lbl-renchan'), 'renchan');
-    i18n.put($('lbl-domains'), 'domains');
+    i18n.put($('lbl-bestchain'), 'bestChain');
+    renderBars();
+    renderDay();
     i18n.put($('round-label'), 'unlimited');
     i18n.put($('intro-caption'), 'sureHit');
     $('intro-en').textContent = i18n.t('expandFull').tr;
@@ -624,9 +655,12 @@
     }
   }
 
+  let modeKnown = false; // no jingle for the mode the page opens in
   // The badge names the mode and the jackpot odds that come with it.
   function applyMode(mode, jitanLeft, odds = DEFAULT_ODDS[mode] || 239) {
+    const before = currentMode;
     currentMode = mode || 'normal';
+    if (modeKnown && before !== currentMode) sound.modeIn(currentMode);
     lastMode = { mode: currentMode, jitanLeft, odds };
     const keys = MODE_KEYS[currentMode] || MODE_KEYS.normal;
     const badge = $('mode');
@@ -683,12 +717,117 @@
     }
   }
 
+  // As on the counter above a real machine: spins since the last jackpot,
+  // jackpots, the streak and its record, then one bar per past jackpot.
+  let lastStats = null;
   function updateStats(stats) {
     if (!stats) return;
-    $('s-spins').textContent = String(stats.spins).padStart(3, '0');
+    lastStats = stats;
+    $('s-spins').textContent = String(stats.since === undefined ? stats.spins : stats.since).padStart(3, '0');
     $('s-jackpots').textContent = String(stats.jackpots);
     $('s-renchan').textContent = String(stats.renchan);
-    $('s-domains').textContent = String(stats.domains);
+    $('s-best').textContent = String(stats.bestRenchan || 0);
+    renderBars();
+  }
+  function renderBars() {
+    const box = $('bars');
+    const hits = (lastStats && lastStats.hits) || [];
+    const sign = `${i18n.lang()}|${hits.map((h) => h.at).join()}`;
+    if (box.dataset.sign === sign) return;
+    box.dataset.sign = sign;
+    const { ja, tr } = i18n.t(hits.length ? 'barsTip' : 'barsNone');
+    box.title = [ja, tr].filter(Boolean).join(' · ');
+    box.setAttribute('aria-label', `${tr || ja}${hits.length ? `: ${hits.map((h) => h.spins).join(', ')}` : ''}`);
+    box.replaceChildren(...Array.from({ length: 10 }, (_, i) => {
+      const bar = document.createElement('i');
+      const h = hits[i - (10 - hits.length)];
+      if (h) {
+        // One block per 24 spins, ten at most, as the hall counters draw it.
+        bar.style.setProperty('--h', String(Math.max(1, Math.min(10, Math.ceil(h.spins / 24)))));
+        bar.dataset.k = h.odd ? 'kakuhen' : 'jitan';
+        if (h.real) bar.classList.add('real');
+      }
+      return bar;
+    }));
+  }
+
+  // ---------- The day, the week and the next goal ----------
+  // While agents work, today's real results. When nothing is going on it
+  // turns the page slowly: today, the week, the goal that is closest.
+  let lastDay = null;
+  let dayPage = 0;
+  function dayParts(key, d) {
+    const parts = [];
+    if (d.testsGreen + d.testsRed) parts.push(['✓', d.testsGreen, 'dayGreen', 'pass'], ['✗', d.testsRed, 'dayRed', 'fail']);
+    if (d.fixes) parts.push([null, d.fixes, 'dayFixes', '']);
+    if (d.commits) parts.push([null, d.commits, 'dayCommits', '']);
+    if (d.waits) parts.push([null, lines.elapsed(d.waitMs), 'dayWait', '']);
+    return parts;
+  }
+  function renderDay() {
+    const box = $('day');
+    if (!lastDay) return void box.replaceChildren();
+    const resting = !lastSessions || !lastSessions.list.some((s) => ACTIVE_STATES.has(s.state));
+    const page = resting ? dayPage % 3 : 0;
+    const head = document.createElement('b');
+    const body = [];
+    if (page === 2 && lastDay.next) {
+      i18n.put(head, 'dayNext');
+      const goal = document.createElement('span');
+      const { ja, tr } = i18n.t(`feat_${lastDay.next.id}`);
+      goal.textContent = `${tr || ja}${lastDay.next.target > 1 ? ` ${lastDay.next.have}/${lastDay.next.target}` : ''}`;
+      body.push(goal);
+    } else {
+      const week = page === 1;
+      i18n.put(head, week ? 'dayWeek' : 'dayToday');
+      const parts = dayParts(week ? 'dayWeek' : 'dayToday', week ? lastDay.week : lastDay.today);
+      for (const [mark, n, key, result] of parts) {
+        const el = document.createElement('span');
+        const { ja, tr } = i18n.t(key, { n });
+        el.textContent = mark ? `${mark} ${n}` : tr || ja;
+        if (result) el.dataset.result = result;
+        if (mark) el.setAttribute('aria-label', `${n} ${tr || ja}`);
+        body.push(el);
+      }
+      if (!parts.length) {
+        const none = document.createElement('span');
+        i18n.put(none, 'dayNone');
+        none.className = 'none';
+        body.push(none);
+      }
+    }
+    box.replaceChildren(head, ...body);
+    const { ja, tr } = i18n.t('openData');
+    box.title = tr || ja;
+  }
+  setInterval(() => {
+    dayPage += 1;
+    renderDay();
+  }, 9000);
+
+  // A goal reached: a card at the foot of the machine, one at a time, that
+  // never covers the reels nor who is waiting for you.
+  const featQueue = [];
+  let featOn = false;
+  async function showFeats(ids) {
+    featQueue.push(...ids);
+    if (featOn) return;
+    featOn = true;
+    const box = $('feat');
+    while (featQueue.length) {
+      const id = featQueue.shift();
+      const word = document.createElement('b');
+      const what = document.createElement('span');
+      i18n.put(word, 'featWord');
+      i18n.put(what, `feat_${id}`);
+      box.replaceChildren(word, what);
+      box.classList.add('on');
+      sound.feat();
+      await sleep(4600);
+      box.classList.remove('on');
+      await sleep(400);
+    }
+    featOn = false;
   }
 
   function showPop(kind, key, vars) {
@@ -910,7 +1049,7 @@
     renewedAt = Date.now();
     post(`/pointer?over=${over ? 1 : 0}`);
   }
-  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked')) && !document.body.classList.contains('fever-on');
+  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked, #day')) && !document.body.classList.contains('fever-on');
   document.addEventListener('mousemove', (ev) => setPointer(overLink(ev.target)));
   document.addEventListener('mouseleave', () => setPointer(false));
   addEventListener('blur', () => setPointer(false));
@@ -932,6 +1071,12 @@
     li.classList.add('opening');
     setTimeout(() => li.classList.remove('opening'), 600);
     post(`/open?session=${encodeURIComponent(li.dataset.id)}`);
+  });
+
+  // The day line opens the data page: the app's window, or here a new tab.
+  $('day').addEventListener('click', async () => {
+    const r = await post('/window?name=data');
+    if (!r || !r.ok) open('data.html', '_blank');
   });
 
   // Finished conversations leave the list after a while.
@@ -1252,6 +1397,7 @@
         await sleep(reduced() ? 0 : 420);
       }
       applyStage(e.stage);
+      sound.spin(currentMode);
       await spinAll(e.reels);
       if (COLOR_CALL[color]) say(COLOR_CALL[color]);
       if (e.jitanEnded) showPop('close', 'jitanEnd');
@@ -1487,8 +1633,14 @@
     }
     if (e.sessions) renderSessions(e.sessions);
     if (e.usage !== undefined) renderUsage(e.usage);
+    if (e.day) {
+      lastDay = e.day;
+      renderDay();
+    }
     updateStats(e.stats);
+    modeKnown = false;
     applyMode(e.mode, e.jitanLeft, e.odds);
+    modeKnown = true;
     applyDomain(e.domain);
     applyStage(e.stage);
     if (e.domain === 'round' && e.roundEndsAt) {
@@ -1513,6 +1665,11 @@
     raiseFor(e.type);
     if (e.type === 'sessions') return renderSessions(e);
     if (e.type === 'usage') return renderUsage(e.usage);
+    if (e.type === 'day') {
+      lastDay = e;
+      return renderDay();
+    }
+    if (e.type === 'feat') return void showFeats(e.ids);
     wake();
     if (e.label) $('domain-state').title = e.label;
     if (e.who) setWho(e.who);

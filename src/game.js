@@ -87,6 +87,7 @@ const CHANCE_UP = {
   miss: { yume: 0.05, amanokawa: 0.04, group: 0.08, groupOther: 0 },
 };
 
+const KEEP_HITS = 10; // jackpots on the data counter
 const TURN_OVER = new Set(['turn-end', 'turn-error', 'interrupted', 'session-end']);
 const DOOR_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
@@ -94,7 +95,8 @@ const DOOR_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 // carry over when the app restarts. A domain, riichi or round in progress
 // does not.
 function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = null } = {}) {
-  const stats = { spins: 0, jackpots: 0, misses: 0, domains: 0, renchan: 0, bestRenchan: 0 };
+  const stats = { spins: 0, jackpots: 0, misses: 0, domains: 0, renchan: 0, bestRenchan: 0, since: 0 };
+  let hits = []; // the last jackpots, as a data counter shows them
   let mode = 'normal'; // normal | increased | faster | hidden
   let jitanLeft = 0; // spins left in faster spins (also shown during hidden)
   let domain = 'closed'; // closed | open | round
@@ -119,6 +121,9 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     if (Number.isInteger(data.jitanLeft) && data.jitanLeft >= 0 && data.jitanLeft <= 100) jitanLeft = data.jitanLeft;
     if ((mode === 'faster') && !jitanLeft) mode = 'normal';
     carried = data.carried === true;
+    if (Array.isArray(data.hits)) {
+      hits = data.hits.filter((h) => h && Number.isInteger(h.spins) && h.spins >= 0 && Number.isFinite(h.at)).slice(-KEEP_HITS).map((h) => ({ spins: h.spins, odd: h.odd === true, real: h.real === true, at: h.at }));
+    }
   }
 
   function freshStage() {
@@ -184,7 +189,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
         guaranteed: guaranteed(),
         carried,
       },
-      stats: { ...stats },
+      stats: { ...stats, hits },
       roundEndsAt: round ? round.endsAt : null,
       at: now(),
       ...extra,
@@ -218,6 +223,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     jitanLeft -= 1;
     if (jitanLeft === 0 && mode === 'faster') {
       mode = 'normal';
+      stats.renchan = 0;
       return true;
     }
     return false;
@@ -253,6 +259,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   function startReal(kind, signal) {
     const out = [];
     stats.spins += 1;
+    stats.since += 1;
     countJitan();
     // They failed before and run again: 疑似連, the sequence is replayed.
     if (hurtBy(signal)) out.push(replay(signal));
@@ -278,6 +285,8 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     const { symbol, scenario, kind } = riichi;
     const odd = symbol % 2 === 1;
     const hiddenRevealed = mode === 'hidden';
+    // 連チャン: jackpots in a row without going back to normal probability.
+    stats.renchan = mode === 'normal' ? 1 : stats.renchan + 1;
     const wasGuaranteed = guaranteed();
     if (odd) {
       mode = 'increased';
@@ -294,7 +303,8 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     domain = 'round';
     round = { endsAt: now() + ROUND_MS };
     stats.jackpots += 1;
-    stats.renchan += 1;
+    hits = [...hits, { spins: stats.since, odd, real: Boolean(tests && tests.passed), at: now() }].slice(-KEEP_HITS);
+    stats.since = 0;
     stats.bestRenchan = Math.max(stats.bestRenchan, stats.renchan);
     return event('jackpot', {
       reels: [symbol, symbol, symbol],
@@ -324,6 +334,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
 
   function spin(signal, kind) {
     stats.spins += 1;
+    stats.since += 1;
     const jitanEnded = countJitan();
     const won = random() < ODDS[mode];
     const color = indicatorColor(won);
@@ -500,7 +511,6 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
         if (!riichi) {
           domain = 'closed';
           stage = freshStage();
-          stats.renchan = 0;
           out.push(event('collapse'));
         }
         out.push(turnOver(raw));
@@ -521,7 +531,6 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     if (!turnActive && !riichi) {
       domain = 'closed';
       stage = freshStage();
-      stats.renchan = 0;
       out.push(event('collapse'));
     }
     return out;
@@ -557,7 +566,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     tick,
     stats: () => ({ ...stats }),
     snapshot: () => event('hello'),
-    saved: () => ({ stats: { ...stats }, mode, jitanLeft, ...(carried ? { carried } : {}) }),
+    saved: () => ({ stats: { ...stats }, mode, jitanLeft, hits, ...(carried ? { carried } : {}) }),
     riichiKind: () => (riichi ? riichi.kind : null),
   };
 }

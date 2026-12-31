@@ -171,14 +171,21 @@
       <div><b id="s-spins">000</b><small id="lbl-spins">回転</small></div>
       <div><b id="s-jackpots">0</b><small id="lbl-jackpots">大当たり</small></div>
       <div><b id="s-renchan">0</b><small id="lbl-renchan">連チャン</small></div>
-      <div><b id="s-domains">0</b><small id="lbl-domains">領域</small></div>
+      <div><b id="s-best">0</b><small id="lbl-bestchain">最高連チャン</small></div>
     </footer>
+    <!-- Data counter: spins each of the last jackpots took, and the day's real results -->
+    <div class="counter" id="counter">
+      <span class="bars" id="bars" role="img"></span>
+      <span class="day" id="day"></span>
+    </div>
     <!-- The plan's usage: the 5-hour session and the week (from the status line) -->
     <div class="usage" id="usage" hidden>
       <div class="use" data-k="session"><i class="pie"></i><span class="t"><span class="pct"></span><span class="lbl"></span><span class="rs"></span></span></div>
       <div class="use" data-k="week"><i class="pie"></i><span class="t"><span class="pct"></span><span class="lbl"></span><span class="rs"></span></span></div>
     </div>
     <div class="lamps bottom"></div>
+    <!-- A goal was reached: a small card over the foot of the machine -->
+    <div class="feat" id="feat" role="status" aria-live="polite"></div>
   </section>
 
   <div id="preview-bar" hidden>
@@ -186,6 +193,7 @@
     <span id="preview-note"></span>
   </div>
 
+  <script src="music.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

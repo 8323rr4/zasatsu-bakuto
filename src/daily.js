@@ -1,11 +1,11 @@
 'use strict';
 
-// What the day looked like, kept for the last two weeks: how many turns the
+// What the day looked like, kept for the last five weeks: how many turns the
 // agents worked, how their tests and builds went, and how long they sat
-// waiting for you. Shown by "ryoiki status" and GET /stats. Counted from
+// waiting for you. Shown on the machine, by "ryoiki status" and GET /stats. Counted from
 // hook events only, on this computer.
 
-const KEEP_DAYS = 14;
+const KEEP_DAYS = 35;
 
 function dayKey(ms) {
   const d = new Date(ms);
@@ -14,7 +14,7 @@ function dayKey(ms) {
 }
 
 function emptyDay() {
-  return { turns: 0, tools: 0, toolFails: 0, testsGreen: 0, testsRed: 0, checksGreen: 0, checksRed: 0, calls: 0, waitMs: 0, waits: 0 };
+  return { turns: 0, tools: 0, toolFails: 0, testsGreen: 0, testsRed: 0, checksGreen: 0, checksRed: 0, calls: 0, waitMs: 0, waits: 0, fixes: 0, commits: 0, jackpots: 0 };
 }
 
 function createDaily({ now = Date.now, saved = null } = {}) {
@@ -39,7 +39,7 @@ function createDaily({ now = Date.now, saved = null } = {}) {
   }
 
   // `waited` is how long the conversation had been waiting for you (sessions.js).
-  function note(signal, waited = 0) {
+  function note(signal, waited = 0, extra = {}) {
     if (!signal || signal.repeat) return;
     const d = today();
     if (waited > 0) {
@@ -68,6 +68,8 @@ function createDaily({ now = Date.now, saved = null } = {}) {
       default:
         break;
     }
+    if (extra.fixed) d.fixes += 1;
+    if (signal.milestone && signal.milestone.type === 'commit') d.commits += 1;
     if (signal.check && signal.check.passed === true) d.checksGreen += 1;
     if (signal.check && signal.check.passed === false) d.checksRed += 1;
   }
@@ -84,7 +86,15 @@ function createDaily({ now = Date.now, saved = null } = {}) {
     return { date: dayKey(now()), today: { ...t }, week };
   }
 
-  return { note, report, saved: () => ({ days: structuredClone(days) }) };
+  // The machine paid out (the draw can land outside any signal).
+  function jackpot() {
+    today().jackpots += 1;
+  }
+
+  // Every day kept, oldest first, for the data page.
+  const history = () => Object.keys(days).sort().map((date) => ({ date, ...days[date] }));
+
+  return { note, jackpot, report, history, saved: () => ({ days: structuredClone(days) }) };
 }
 
 const minutes = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
