@@ -194,15 +194,7 @@
     fetch('/demo', { method: 'POST' });
     say(words.demoPlaying);
   });
-  $('reset').addEventListener('click', () => {
-    save({
-      position: 'br', scale: 1, opacity: 1, intro: 'smart', jackpot: 'full', idleDim: true, onTop: true, notify: true, muted: false,
-      show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
-      sound: { volume: 0.6, effects: true, music: true, voice: true },
-      motion: 'auto',
-      translation: 'auto',
-    });
-  });
+  $('reset').addEventListener('click', () => save({ reset: true }));
 
   async function load() {
     try {

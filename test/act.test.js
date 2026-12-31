@@ -152,7 +152,7 @@ test('"ryoiki" installs, repairs and leaves nothing behind when asked', () => {
   const file = path.join(home, 'settings.json');
   const data = path.join(home, 'data');
   const run = (...args) => {
-    const r = spawnSync(process.execPath, [CLI, ...args, '--settings', file], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, ZASATSU_HOME: data, ZASATSU_PORT: '4999', LANG: 'pt_BR.UTF-8' } });
+    const r = spawnSync(process.execPath, [CLI, ...args, '--settings', file], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, ZASATSU_HOME: data, ZASATSU_PORT: '4999', LC_ALL: 'pt_BR.UTF-8' } });
     return { ...r, text: r.stdout + r.stderr };
   };
   fs.writeFileSync(file, '{"model":"opus"}');

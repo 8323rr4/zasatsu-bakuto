@@ -11,7 +11,7 @@
       title: 'Your data', intro: 'What your agents delivered, counted on this computer from Claude Code events. Nothing is sent anywhere.',
       week: 'The last 7 days', days: 'Test runs, day by day', machine: 'The machine', goals: 'Goals',
       turns: 'turns', tests: 'test runs', testsSub: '{g} green · {r} red', fixes: 'broke and fixed', commits: 'commits', checks: 'builds and checks', checksSub: '{g} ok · {r} failed',
-      wait: 'agents waited for you', waitSub: '{n} times, {avg} each', green: 'green', red: 'red', none: 'No day recorded yet. Open Claude Code and work as usual.',
+      wait: 'agents waited for you', waitSub: '{n} times, {avg} each', green: 'green', red: 'red', none: 'No test run in these 14 days yet. When your agent runs the tests, each day shows here.',
       since: 'spins since the last jackpot', jackpots: 'jackpots', chain: 'best streak', spins: 'spins in all',
       hitWhen: 'Jackpot', hitSpins: 'Spins it took', hitMode: 'Then', hitBy: 'Decided by', kakuhen: '確変 increased odds', jitan: '時短 faster spins', real: 'green tests', draw: 'the draw or a check',
       goalsNote: 'Goals count work that came out right, not how much you use. Counts only go up: days off cost nothing. You can switch the notices off in Settings.', reached: 'reached {d}', off: 'The machine is not open. Run "ryoiki tenkai".', foot: 'Kept for five weeks in your zasatsu-bakuto folder.',
@@ -20,7 +20,7 @@
       title: 'Seus dados', intro: 'O que seus agentes entregaram, contado neste computador pelos eventos do Claude Code. Nada é enviado para fora.',
       week: 'Últimos 7 dias', days: 'Testes rodados, dia a dia', machine: 'A máquina', goals: 'Metas',
       turns: 'turnos', tests: 'rodadas de teste', testsSub: '{g} verdes · {r} vermelhas', fixes: 'quebrou e foi consertado', commits: 'commits', checks: 'builds e checagens', checksSub: '{g} ok · {r} com falha',
-      wait: 'agentes esperando você', waitSub: '{n} vezes, {avg} cada', green: 'verdes', red: 'vermelhas', none: 'Nenhum dia registrado ainda. Abra o Claude Code e trabalhe normalmente.',
+      wait: 'agentes esperando você', waitSub: '{n} vezes, {avg} cada', green: 'verdes', red: 'vermelhas', none: 'Nenhum teste rodado nestes 14 dias. Quando o agente rodar os testes, cada dia aparece aqui.',
       since: 'giros desde o último jackpot', jackpots: 'jackpots', chain: 'maior sequência', spins: 'giros no total',
       hitWhen: 'Jackpot', hitSpins: 'Giros até sair', hitMode: 'Depois', hitBy: 'Decidido por', kakuhen: '確変 chance aumentada', jitan: '時短 giros rápidos', real: 'testes verdes', draw: 'sorteio ou checagem',
       goalsNote: 'As metas contam trabalho que deu certo, não quanto você usa. A contagem só sobe: folga não custa nada. Dá para desligar os avisos nas Configurações.', reached: 'alcançada em {d}', off: 'A máquina não está aberta. Rode "ryoiki tenkai".', foot: 'Guardado por cinco semanas na sua pasta do zasatsu-bakuto.',
@@ -65,7 +65,7 @@
   tile($('tiles'), week.fixes, w.fixes);
   tile($('tiles'), week.checksGreen + week.checksRed, w.checks, fill(w.checksSub, { g: week.checksGreen, r: week.checksRed }));
   tile($('tiles'), week.commits, w.commits);
-  tile($('tiles'), elapsed(week.waitMs), w.wait, week.waits ? fill(w.waitSub, { n: week.waits, avg: elapsed(week.waitMs / week.waits) }) : '');
+  tile($('tiles'), week.waitMs ? elapsed(week.waitMs) : 0, w.wait, week.waits ? fill(w.waitSub, { n: week.waits, avg: elapsed(week.waitMs / week.waits) }) : '');
 
   // The last 14 days, resting days included as empty places.
   const byDate = new Map(data.days.map((d) => [d.date, d]));
@@ -101,7 +101,10 @@
     $('days').append(f);
   }
   $('legend').append(el('i', 'g'), w.green, el('i', 'r'), w.red);
-  if (!data.days.length) $('legend').textContent = w.none;
+  if (!days.some((d) => d.testsGreen + d.testsRed)) {
+    $('days').hidden = true;
+    $('legend').textContent = w.none;
+  }
 
   const m = data.machine;
   tile($('machine'), m.since, w.since);

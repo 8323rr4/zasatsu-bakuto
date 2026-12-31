@@ -31,7 +31,7 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
     <td align="center" width="20%"><h3>4:11</h3><sub>round when green tests hit the 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>test runners recognized, in Bash and PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>agent events leaving your PC: everything on 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>131</h3><sub>tests running on Linux, Windows and macOS</sub></td>
+    <td align="center" width="20%"><h3>135</h3><sub>tests running on Linux, Windows and macOS</sub></td>
   </tr>
 </table>
 

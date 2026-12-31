@@ -145,7 +145,7 @@ function readSettings(settingsPath) {
   try {
     return { settings: JSON.parse(text), existed: true };
   } catch {
-    throw new Error(`${settingsPath} is not valid JSON. Fix it first; nothing was changed.`);
+    throw Object.assign(new Error(`${settingsPath} is not valid JSON. Fix it first; nothing was changed.`), { code: 'BAD_SETTINGS', file: settingsPath });
   }
 }
 

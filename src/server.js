@@ -403,7 +403,7 @@ function createDomainServer({
       log(`could not save settings: ${err.message}`);
     }
     broadcast({ type: 'config', config });
-    if (patch && 'machines' in patch && !demoGame) broadcast({ ...hello(), type: 'hello' });
+    if (patch && ('machines' in patch || patch.reset) && !demoGame) broadcast({ ...hello(), type: 'hello' });
     return config;
   }
 

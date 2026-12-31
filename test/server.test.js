@@ -19,6 +19,7 @@ test('settings drop unknown keys and clamp values', () => {
   assert.equal(c.show.x, undefined);
   assert.deepEqual(c.sound, { volume: 1, effects: true, music: false, voice: true });
   assert.equal(merge(c, { show: { ticker: false } }).show.stats, false);
+  assert.deepEqual(merge(clean({ layout: 'mini', feats: false, notifyDone: 'all', show: { usage: false } }), { reset: true }), DEFAULTS);
 });
 
 test('POST /config saves settings; other web pages are refused', async () => {

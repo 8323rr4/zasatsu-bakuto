@@ -1101,7 +1101,8 @@
     renewedAt = Date.now();
     post(`/pointer?over=${over ? 1 : 0}`);
   }
-  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked, #day, #answer')) && !document.body.classList.contains('fever-on');
+  // During the full-screen jackpot only the answer can be clicked.
+  const overLink = (target) => Boolean(target && target.closest && target.closest(document.body.classList.contains('fever-on') ? '#answer' : '.conv.linked, #day, #answer'));
   document.addEventListener('mousemove', (ev) => setPointer(overLink(ev.target)));
   document.addEventListener('mouseleave', () => setPointer(false));
   addEventListener('blur', () => setPointer(false));

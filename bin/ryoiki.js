@@ -150,6 +150,7 @@ const commands = {
       for (let i = 0; i < 30 && (await isRunning()); i++) await new Promise((r) => setTimeout(r, 100));
       console.log(say.closed);
     }
+    if (flag('all')) fs.rmSync(`${result.settingsPath}.zasatsu-bakuto-backup`, { force: true });
     if (fs.existsSync(settings.HOME)) {
       if (!flag('all')) console.log(say.dataKept(settings.HOME));
       // Never delete a folder that is not plainly ours.
@@ -227,6 +228,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err.message);
+  console.error(err.code === 'BAD_SETTINGS' ? say.badSettings(err.file) : err.message);
   process.exit(1);
 });

@@ -102,8 +102,10 @@ function clean(input) {
 }
 
 // Shallow merge of a patch, one level deep for `show` and `sound`.
+// { reset: true } starts from the defaults, so none is forgotten.
 function merge(current, patch) {
   const p = patch && typeof patch === 'object' ? patch : {};
+  if (p.reset === true) current = DEFAULTS;
   return clean({
     ...current,
     ...p,
