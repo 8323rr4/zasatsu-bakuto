@@ -4,9 +4,9 @@
 // agent-agnostic signal the game understands. Adapters for other agents
 // only need to produce the same signal kinds.
 
-const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind } = require('./commands');
+const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind, failedFiles } = require('./commands');
 const { firstFailedTest, firstError, milestone, changeOf, lastWords, modelName } = require('./reading');
-const { responseText, judgeTestOutput, judgeCheckOutput, testSummary, withoutTheRest } = require('./results');
+const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
 
 // Tools that stop the agent until you answer, whatever the permission mode.
 const ASKING_TOOLS = { AskUserQuestion: 'question', ExitPlanMode: 'plan' };
@@ -102,43 +102,69 @@ function cutShort(payload, text) {
   return /^(?:\[Request interrupted|The user doesn't want|Command timed out|.*\bcommand timed out after\b)/im.test(text.slice(0, 2000)) || /\nCommand timed out after /.test(text);
 }
 
-// Which step of `a && b && c` broke, or -1 when nothing says so. A chain
-// stops at the first failure, so whatever started last is to blame.
-const SIGNS = {
-  types: /\bTS\d{4,}\b/,
-  lint: /✖ \d+ problems?|^\s*\d+:\d+\s+error\s/m,
-  build: /\berror during build\b|\bBuild failed\b|\bFailed to compile\b/i,
+// What each step of a chain prints when it breaks, the surest sign first: a
+// build also shows type errors, and a test run also shows what did not compile.
+const GO_ERROR = /^\S+\.go:\d+:\d+: /m;
+const BROKE = [
+  [(s) => s.kind === 'test', (text, tests) => Boolean(tests && tests.failed) || /^\s*(?:--- )?FAIL(?:ED)?\b(?!\s+to\b)|^not ok\b|\btest result: FAILED|^\s*Test suite failed to run|^\s*Errors\s+[1-9]\d* errors?\s*$/m.test(text)],
+  [(s) => /^git\s.*\bpush\b/.test(s.command), (text) => /^error: failed to push|^\s*! \[(?:remote )?rejected\]/m.test(text)],
+  [(s) => /^git\s.*\bcommit\b/.test(s.command), (text) => /^(?:nothing (?:added )?to commit|no changes added to commit)/m.test(text)],
+  [(s) => s.kind === 'build' && !/^go\s/.test(s.command), (text) => /\berror during build\b|(?<!\[)\bBuild failed\b|\bFailed to compile\b|\bCompilation failed\b|\berror: could not compile\b|: error (?:CS|MSB|FS)\d+|\bERROR in \S|^\s*(?:Error occurred prerendering page|Export encountered)/im.test(text)],
+  [(s) => /^(?:go\s+(?:build|vet)|golangci-lint)\b/.test(s.command), (text) => GO_ERROR.test(text)],
+  [(s) => s.kind === 'types', (text) => /\berror TS\d+|\bTS\d{4,}:|^Found \d+ errors? in \d+ files?|^\S+\.pyi?:\d+: error:/m.test(text)],
+  [(s) => s.kind === 'lint' && !/^(?:go|golangci-lint)\b/.test(s.command), (text) => /✖ \d+ problems? \((?!0 errors)|^\s*\d+:\d+\s+error\s|^Code style issues found|^Found [1-9]\d* errors?\.?$/m.test(text)],
+];
+const WORKED = {
+  test: (text, tests) => (tests ? tests.passed > 0 && !tests.failed : /^ok\s+\S+/m.test(text)),
+  build: (text) => /\bbuilt in \d|\bCompiled successfully\b|\bcompiled successfully\b|\bBuild succeeded\b|\bBUILD SUCCESS/i.test(text),
+  types: (text) => /\bFound 0 errors\b|\bno issues found\b/i.test(text),
+  lint: (text) => /\bAll checks passed\b|\bAll matched files use\b|✖ \d+ problems? \(0 errors/.test(text),
 };
-function brokenStep(run, text) {
-  const { steps } = run;
-  if (steps.length < 2) return 0;
+
+// How far a chain got: the steps before `done` worked, and `broken` is the one
+// that did not, or -1 when nobody can tell. `failed` is what the exit code
+// says: true, false, or null when a pipe hid it.
+function howFar(steps, text, failed) {
+  const tests = testSummary(text);
+  const only = (list, is) => {
+    const found = list.filter(is);
+    return found.length === 1 ? steps.indexOf(found[0]) : -1;
+  };
+  // npm names each script as it starts it: whatever came before it worked.
+  let done = 0;
+  let end = steps.length;
+  const scripts = steps.filter((s) => s.script);
   const started = (s) => new RegExp(`^> \\S+(?:@\\S+)? ${s.script.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'm').test(text);
-  let from = 0;
-  let to = steps.length;
-  const scripts = steps.map((s, i) => (s.script ? i : -1)).filter((i) => i >= 0);
-  if (scripts.length && started(steps[scripts[0]])) {
-    for (const i of scripts) {
-      if (started(steps[i])) from = i;
+  if (scripts.length && started(scripts[0])) {
+    for (const s of scripts) {
+      if (started(s)) done = steps.indexOf(s);
       else {
-        to = i;
+        end = steps.indexOf(s);
         break;
       }
     }
   }
-  const tests = testSummary(text);
-  // Tests that ran and passed are not to blame.
-  const greenTests = steps.findIndex((s) => s.kind === 'test');
-  if (greenTests >= from && tests && tests.passed > 0 && !tests.failed && judgeTestOutput(withoutTheRest(text)) === true) from = Math.max(from, greenTests + 1);
-  const left = steps.map((s, i) => i).filter((i) => i >= from && i < to && !/^(?:cd|echo|export|set|pushd|Set-Location)\b/i.test(steps[i].command));
-  if (left.length === 1) return left[0];
-  const only = (test) => {
-    const found = left.filter((i) => test(steps[i]));
-    return found.length === 1 ? found[0] : -1;
-  };
-  if (tests && tests.failed) return only((s) => s.kind === 'test');
-  if (/^error: failed to push|^\s*! \[(?:remote )?rejected\]/m.test(text)) return only((s) => /^git\s.*\bpush\b/.test(s.command));
-  for (const [kind, sign] of Object.entries(SIGNS)) if (sign.test(text)) return only((s) => s.kind === kind);
-  return -1;
+  // Which one broke?
+  if (failed !== false) {
+    for (const [is, sign] of BROKE) {
+      const found = steps.slice(done, end).filter(is);
+      if (!found.length || !sign(text, tests)) continue;
+      const at = found.length === 1 ? steps.indexOf(found[0]) : -1;
+      return { done: at < 0 ? done : at, broken: at };
+    }
+  }
+  if (failed === false) return { done: steps.length, broken: -1 };
+  for (const [kind, sign] of Object.entries(WORKED)) if (sign(text, tests)) done = Math.max(done, only(steps, (s) => s.kind === kind) + 1);
+  // A chain stops where it breaks: with one step left, that is the one.
+  return { done, broken: failed && end - done === 1 ? done : -1 };
+}
+
+// How far a line with a single check got.
+function howFarAlone(run, text, failed) {
+  let passed;
+  if (run.kind === 'test') passed = failed ? false : judgeTestOutput(text, !run.masked);
+  else passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
+  return { done: passed === true ? 1 : 0, broken: passed === false ? 0 : -1 };
 }
 
 function shellResult(base, payload, failed) {
@@ -151,54 +177,35 @@ function shellResult(base, payload, failed) {
   if (input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
 
   const text = responseText(failed ? payload.error || response : response);
-  const made = failed ? null : milestone(String(input.command || ''), text);
-  if (!run) return failed ? { ...plainSignal, failure: firstError(text) } : { ...plainSignal, milestone: made };
+  const made = milestone(String(input.command || ''), text, failed);
+  if (!run) return failed ? { ...plainSignal, failure: firstError(text), milestone: made } : { ...plainSignal, milestone: made };
   const cut = cutShort(payload, text) || Boolean(response && response.interrupted);
-  const { steps, at } = run;
+  const { steps } = run;
+  const summary = run.kind === 'test' ? testSummary(text) : null;
+  // Tests that failed under an exit code of 0: a script swallowed it.
+  const exit = run.masked || (summary && summary.failed && !failed) ? null : failed;
+  // Wrong folder: nothing ran.
+  const lost = failed && /\b(?:cd|pushd|Set-Location)\b/.test(input.command) && /\bcd: .*(?:No such file|Not a directory)|^Set-Location: |^Set-Location : /m.test(text);
+  const { done, broken } = cut || lost ? { done: 0, broken: -1 } : steps.length > 1 ? howFar(steps, text, exit) : howFarAlone(run, text, failed);
+  const culprit = steps[broken] || null;
   const told = (s) => ({ key: s.kind, scope: s.scope });
-  // What this says is fine and what it says is broken. `keys` are all the
-  // kinds of check on the line.
-  const about = (passed, broken, before) => ({
-    keys: steps.filter((s) => s.kind).map((s) => s.kind),
-    greens: cut ? [] : steps.slice(0, before).filter((s) => s.kind).map(told),
-    red: !cut && broken && broken.kind ? told(broken) : null,
-  });
-  const where = failed && !cut && steps.length > 1 ? brokenStep(run, text) : -1;
-
+  const signal = {
+    ...plainSignal,
+    cut,
+    milestone: made,
+    // What this line says is fine, and what it says is broken.
+    greens: steps.slice(0, done).filter((s) => s.kind).map(told),
+    red: culprit && culprit.kind ? { key: culprit.kind, scope: { ...culprit.scope, seen: run.masked ? [] : failedFiles(text) } } : null,
+  };
   if (run.kind === 'test') {
-    const summary = testSummary(text);
-    let passed = judgeTestOutput(text, !failed && !run.masked);
-    if (failed && run.followed && summary) passed = judgeTestOutput(withoutTheRest(text));
-    // Failed, with nothing from the tests in it: red, unless something
-    // before them in the chain (`npm run build && npm test`) may have failed.
-    else if (failed && passed !== false) passed = false;
-    if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
-    if (where >= 0) passed = where === at ? false : where > at ? true : null;
-    if (cut) passed = null;
+    const passed = culprit && culprit.kind === 'test' ? false : steps.every((s, i) => s.kind !== 'test' || i < done) ? true : null;
     // `npm test && npm run build`: green tests, and a build that broke.
-    const other = where >= 0 && where !== at ? steps[where] : null;
-    const check = other && other.kind ? { type: other.kind, passed: false } : null;
-    const failure = passed === false ? firstFailedTest(text) || firstError(text) : other ? firstError(text) : null;
-    const done = !failed && passed === true && !run.masked ? steps.length : where >= 0 ? where : passed === true ? at + 1 : 0;
-    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail, failure, ...(check && { check }), milestone: made, ...about(passed, passed === false ? steps[at] : other, done) };
+    const other = culprit && culprit.kind && culprit.kind !== 'test' ? { check: { type: culprit.kind, passed: false } } : {};
+    return { ...signal, kind: 'test-end', key: 'test', passed, summary, failure: passed === false ? firstFailedTest(text) || firstError(text) : culprit ? firstError(text) : null, ...other };
   }
-
-  let type = run.kind;
-  let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
-  let broken = steps[at];
-  if (failed && where >= 0) {
-    broken = steps[where];
-    // Something else broke after it (`npm run build && git push`).
-    if (broken.kind) type = broken.kind;
-    else passed = where > at ? true : null;
-  } else if (failed && steps.slice(at + 1).some((s) => s.kind)) passed = null; // nobody knows which
-  else if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) {
-    // `npm run build && deploy`: only the output says which of the two broke.
-    passed = judgeCheckOutput(withoutTheRest(text), 'build');
-  }
-  if (cut) passed = null;
-  const done = !failed && passed === true ? (run.masked ? 1 : steps.length) : where >= 0 ? where : passed === true ? at + 1 : 0;
-  return { ...plainSignal, cut, check: { type, passed }, failure: passed === false ? firstError(text) : null, milestone: made, ...about(passed, passed === false ? broken : null, done) };
+  const checks = steps.filter((s) => s.kind);
+  const passed = culprit && culprit.kind ? false : checks.every((s) => steps.indexOf(s) < done) ? true : null;
+  return { ...signal, check: { type: culprit && culprit.kind ? culprit.kind : passed ? checks[checks.length - 1].kind : run.kind, passed }, failure: passed === false ? firstError(text) : null };
 }
 
 function notification(base, payload) {

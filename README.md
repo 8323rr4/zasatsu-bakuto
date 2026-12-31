@@ -31,7 +31,7 @@ O Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) é uma pequena máquina de 
     <td align="center" width="20%"><h3>4:11</h3><sub>de rodada quando os testes verdes dão o 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>executores de teste reconhecidos, no Bash e no PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>eventos do agente saindo do seu PC: tudo em 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>137</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
+    <td align="center" width="20%"><h3>139</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
   </tr>
 </table>
 

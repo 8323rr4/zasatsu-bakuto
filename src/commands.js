@@ -114,48 +114,90 @@ function kindOf(command) {
   return null;
 }
 
-// Which part of the tests or the code a command is about: folders, files and
-// names, or an empty list for all of it. "npm run test:unit" is about "unit".
-const NAMING = /^(?:-t|-k|-m|-g|-run|--run|--grep|--filter|--tests|--project|-p|--test-name-pattern|--testNamePattern|--testPathPattern)$/;
-const VALUED = /^(?:--reporter|--config|-c|--format|-f|--timeout|--output-?file|-o|--max-?workers|--max-warnings|-n|--mode|--shard|--retries|--testTimeout|--cache-location)$/i;
-function targetsOf(command, kind, quotes) {
+// What a run of tests or checks is about:
+//   family  js, py, go…: pytest says nothing about npm test
+//   suite   "unit" for test:unit, "e2e" for playwright
+//   dir     where it ran, when the line says so
+//   files   folders, files and patterns, or an empty list for all of them
+//   names   test names picked with -t, -k, --grep…
+const FAMILIES = [
+  ['js', /^(?:npm|pnpm|yarn|bun|deno|node|tsx|jest|vitest|mocha|ava|tap|playwright|cypress|turbo|nx|lerna|moon|tsc|vue-tsc|eslint|oxlint|biome|vite|next|webpack|rollup|astro|nuxt|esbuild)\b/i],
+  ['py', /^(?:python3?|py|pytest|tox|nox|mypy|pyright|basedpyright|flake8|pylint|ruff)\b/i],
+  ['jvm', /(?:mvnw?|gradlew?|ktlint)\b/i],
+  ['php', /^(?:php|phpunit|pest)\b/i],
+  ['any', /^(?:make|just|task)\b/i], // could be anything
+];
+const familyOf = (command) => {
+  if (/\bprettier\b|\bformat\b|\bfmt\b|\bstylelint\b/.test(command.replace(/--format\b/, ''))) return `${command.match(/prettier|stylelint/) || 'format'}`;
+  const found = FAMILIES.find(([, re]) => re.test(command));
+  return found ? found[0] : command.split(/\s/)[0].toLowerCase();
+};
+const NAMES = /^(?:-t|-k|-g|-m|-run|--run|--grep|--test-name-pattern|--testNamePattern)$/;
+const PLACES = /^(?:--filter|--workspace|-w|--tests|-Dtest|--project|-p|--package|--testPathPatterns?|--prefix)$/;
+const VALUED = /^(?:--reporter|--config|-c|--format|-f|--timeout|--output-?file|-o|--max-?workers|--max-warnings|-n|--mode|--shard|--retries|--testTimeout|--cache-location|--cov|--cov-report|--tag)$/i;
+const APART = /e2e|integration|playwright|cypress|smoke|visual/i; // suites "npm test" rarely runs
+function scopeOf(command, kind, quotes, dir) {
   const re = kind === 'test' ? TEST : CHECKS.find(([k]) => k === kind)[1];
   const tool = command.match(re)[0];
-  const words = [];
-  const part = tool.match(/(?:^|\s)[\w-]+:([\w:-]+)$/) || tool.match(/\s(e2e)$/);
-  if (part) words.push(part[1]);
-  for (const m of tool.matchAll(/(?:--(?:prefix|filter|workspace|cwd|dir)(?:=|\s+)|\s-[wCF]\s+|\bworkspace\s+)(\S+)/g)) words.push(m[1]);
-  const rest = command.slice(tool.length).split(/\s+/).filter(Boolean);
-  for (let i = 0; i < rest.length; i++) {
-    const [flag, value] = rest[i].split(/=(.*)/s);
-    if (NAMING.test(flag)) words.push(value || rest[++i] || '');
+  const unquote = (w) => w.replace(/"?§(\d+)"?/g, (_, n) => quotes[n]);
+  const files = [];
+  const names = [];
+  const part = tool.match(/(?:^|\s)[\w-]+:([\w:-]+)$/) || tool.match(/(?:^|\s)(e2e)$/);
+  const suite = part ? part[1] : /^(?:playwright|cypress)\b/.test(tool) ? 'e2e' : null;
+  for (const m of tool.matchAll(/(?:--(?:prefix|filter|workspace|cwd|dir)(?:=|\s+)|\s-[wCF]\s+|\bworkspace\s+)(\S+)/g)) files.push(m[1]);
+  for (const m of command.matchAll(/(?:^|\s):([\w:-]+):\w+/g)) files.push(m[1]); // gradle :app:test
+  const words = (/\b(?:mvnw?|gradlew?)\b/.test(tool) ? command : command.slice(tool.length)).split(/\s+/).filter((w) => w && !(tool.includes(w) && /\b(?:mvnw?|gradlew?)\b/.test(tool) && !/^-/.test(w)));
+  for (let i = 0; i < words.length; i++) {
+    const [flag, value] = words[i].split(/=(.*)/s);
+    if (NAMES.test(flag)) names.push(value || words[++i] || '');
+    else if (PLACES.test(flag)) files.push(value || words[++i] || '');
     else if (VALUED.test(flag) && value === undefined) i += 1;
-    else if (!/^-/.test(rest[i]) && !/^\d+$/.test(rest[i])) words.push(rest[i]);
+    else if (!/^-/.test(words[i]) && !/^\d+$/.test(words[i])) files.push(words[i]);
   }
-  return words
-    .map((w) => w.replace(/"?§(\d+)"?/g, (_, n) => quotes[n]).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/(?:\.\.\.)?$/, ''))
-    .filter((w) => w && !/^\.+$/.test(w));
+  return {
+    family: familyOf(command),
+    suite,
+    dir,
+    files: files.map((w) => tidy(unquote(w))).filter((w) => w && !/^\.*$/.test(w)),
+    names: names.map(unquote).filter(Boolean),
+  };
 }
+const tidy = (file) => file.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/(?:\.\.\.)?$/, '');
 
-// Does a run about `green` say something about everything `red` was about?
+// Test files that a red run named: then those are the ones that broke, even
+// if all of them ran.
+const FAILED_FILE = /^\s*(?:FAIL|FAILED|❯|×|\d+\) \[[^\]]+\] ›)\s+([\w./\\@-]+\.(?:[cm]?[jt]sx?|py|php|rb))\b/gm;
+const failedFiles = (text) => [...new Set([...text.matchAll(FAILED_FILE)].map((m) => tidy(m[1])))];
+
+// "web" and "/home/me/shop/web" are the same folder, as far as anyone can tell.
+const endsIn = (long, short) => long === short || long.endsWith(`/${short}`);
+const samePlace = (a, b) => endsIn(a, b) || endsIn(b, a);
+function reaches(green, red) {
+  if (samePlace(green, red) || red.startsWith(`${green}/`) || red.startsWith(`${green}::`) || red.includes(`/${green}/`)) return true;
+  if (/[*?{]/.test(green)) return red.startsWith(green.split(/[*?{]/)[0]) && red.endsWith((green.match(/\.\w+$/) || [''])[0]);
+  // jest takes a part of the name: "cart" runs src/cart.test.js.
+  return !green.includes('/') && red.split('/').pop().includes(green) && /\.\w+$/.test(red);
+}
+// Does a green run about `green` cover everything `red` was about?
 function covers(green, red) {
-  const a = green || { dir: null, targets: [] };
-  const b = red || { dir: null, targets: [] };
-  if (a.dir && b.dir && a.dir !== b.dir) return false;
-  if (!a.targets.length) return true;
-  return b.targets.length > 0 && b.targets.every((r) => a.targets.some((g) => r === g || r.startsWith(`${g}/`) || r.startsWith(`${g}::`)));
+  if (!green || !red) return true;
+  if (green.family !== red.family && green.family !== 'any' && red.family !== 'any') return false;
+  if (green.suite !== red.suite && (green.suite || APART.test(red.suite))) return false;
+  if (green.dir && red.dir && !samePlace(tidy(green.dir), tidy(red.dir))) return false;
+  if (green.names.length && green.names.join('\n') !== red.names.join('\n')) return false;
+  if (!green.files.length) return true;
+  const all = (files) => files.length > 0 && files.every((r) => green.files.some((g) => reaches(g, r)));
+  return all(red.files) || all(red.seen || []);
 }
 
 // What a command line runs, or null when it runs none of the above:
 //   kind    test | types | lint | build (tests win over the rest)
-//   scope   what it is about: { dir, targets }
-//   steps   every command of the line, when && joins them all: a failure
-//           stops there, so all before it went well
+//   scope   what it is about, see scopeOf
+//   steps   the && chain it is part of: a failure stops there, so all
+//           before it went well
 //   at      which of them this is about
-//   masked  the exit code of the line is not the exit code of that command:
+//   masked  the exit code of the line is not the exit code of that chain:
 //           `npm test | tail`, `npm run build || true`, `tsc; echo done`
-//   chained something before it in an && chain can fail first
-//   followed something after it in the chain can fail: `npm test && git push`
 //   filtered only some lines of its output are shown: `tsc | grep src/foo.ts`
 function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
@@ -176,7 +218,6 @@ function readCommand(line) {
   }
   if (commands[commands.length - 1].then === '&') masked = true;
   const after = commands.slice(at + 1);
-  const followed = after.length > 0 && commands[at].then === '&&';
   // Looking for the errors themselves is no filter: none shown, none there.
   const filtered = commands[at].then === '|' && after.some((c) => /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(c.command)) && !/\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
   let dir = null;
@@ -185,19 +226,15 @@ function readCommand(line) {
     if (cd) dir = cd[1].replace(/"?§(\d+)"?/g, (_, n) => quotes[n]).replace(/[\\/]+$/, '');
     // npm names each script as it starts it: "> shop@1.0.0 lint".
     const script = /^(?:npm|pnpm)\s/.test(command) ? command.split(/\s+/).slice(1).filter((w) => !/^(?:-.*|run|run-script)$/.test(w))[0] || null : null;
-    return { command, kind: kinds[i], script: kinds[i] ? script : null, scope: kinds[i] ? { dir, targets: targetsOf(command, kinds[i], quotes) } : null };
+    return { command, kind: kinds[i], script: kinds[i] ? script : null, scope: kinds[i] ? scopeOf(command, kinds[i], quotes, dir) : null };
   });
-  const joined = commands.every((c, i) => c.then === '&&' || i === commands.length - 1) && !masked;
-  return {
-    kind: kinds[at],
-    scope: read[at].scope,
-    steps: joined ? read : [read[at]],
-    at: joined ? at : 0,
-    masked,
-    followed,
-    filtered,
-    chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)),
-  };
+  // The && chain it is part of. Changing folders or printing is no step.
+  let first = at;
+  let end = at;
+  while (first > 0 && commands[first - 1].then === '&&') first -= 1;
+  while (end < commands.length - 1 && commands[end].then === '&&') end += 1;
+  const steps = read.slice(first, end + 1).filter((s) => !/^(?:cd|echo|export|source|set|pushd|Set-Location)\b/i.test(s.command));
+  return { kind: kinds[at], scope: read[at].scope, steps, at: steps.indexOf(read[at]), masked, filtered };
 }
 
 const isTestCommand = (line) => readCommand(line)?.kind === 'test';
@@ -207,4 +244,4 @@ function checkKind(line) {
   return found && found.kind !== 'test' ? found.kind : null;
 }
 
-module.exports = { SHELL_TOOLS, commandsIn, readCommand, covers, isTestCommand, checkKind };
+module.exports = { SHELL_TOOLS, commandsIn, readCommand, covers, failedFiles, isTestCommand, checkKind };

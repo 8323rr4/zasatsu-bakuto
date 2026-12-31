@@ -143,13 +143,6 @@ const CHECK_PASSED = [
   /\bbuilt in \d/i, /\bCompiled successfully\b/i, /\bBuild succeeded\b/i, /^\s*Finished\b.*\btarget\(s\)/m, /\bcompiled (successfully|with \d+ warnings?)\b/i,
 ];
 
-// The rest of the chain failed, not this: `npm test && git push`. Its exit
-// code and git's own complaints say nothing about the tests or the build.
-const withoutTheRest = (raw) => plain(raw)
-  .split('\n')
-  .filter((line) => !/^(?:Exit code \d+|error: (?:failed to push|src refspec|pathspec)|fatal:|remote:|hint:|To \S+$|\s*! \[)/.test(line))
-  .join('\n');
-
 // tsc, eslint and the like print nothing when all is well.
 function judgeCheckOutput(raw, type, filtered = false) {
   const text = plain(raw).trim();
@@ -159,4 +152,4 @@ function judgeCheckOutput(raw, type, filtered = false) {
   return !text && type !== 'build' ? true : null;
 }
 
-module.exports = { responseText, judgeTestOutput, judgeCheckOutput, testSummary, withoutTheRest, plain, withoutPassingLines, MAX_OUTPUT };
+module.exports = { responseText, judgeTestOutput, judgeCheckOutput, testSummary, plain, withoutPassingLines, MAX_OUTPUT };

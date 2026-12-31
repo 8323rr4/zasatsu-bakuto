@@ -70,7 +70,7 @@ function createDaily({ now = Date.now, saved = null } = {}) {
     }
     if (extra.fixed) d.fixes += 1;
     if (signal.milestone && signal.milestone.commit) d.commits += 1;
-    if (signal.check && signal.check.passed === true) d.checksGreen += 1;
+    d.checksGreen += (signal.greens || []).filter((g) => g.key !== 'test').length;
     if (signal.check && signal.check.passed === false) d.checksRed += 1;
   }
 

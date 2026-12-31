@@ -35,7 +35,7 @@ function firstFailedTest(raw) {
 }
 
 // The first line that says what is wrong in a build, a linter or any command.
-const ERROR_LINE = /\berror\b(?!s?[:\s]*0\b)|\bTS\d{4}\b|\bcannot\b|\bnot found\b|\bfailed\b|\bException\b|\bfatal:|\bundefined\b/i;
+const ERROR_LINE = /\berror\b(?!s?[:\s]*0\b)|\bTS\d{4}\b|\bcannot\b|\bnot found\b|\bfailed\b|\bException\b|\bfatal:|\bundefined\b|^\S+\.\w+:\d+:\d+: /i;
 const NOISE = /^(?:Exit code \d+|npm (?:ERR!|error)( (code|errno|path|syscall|command|A complete log|Lifecycle).*)?|\s*at\s|error Command failed)/i;
 function firstError(raw) {
   const lines = withoutPassingLines(plain(raw)).split('\n').map(clean).filter((line) => line && !NOISE.test(line));
@@ -51,12 +51,16 @@ const COMMITTED = /^\[(\S+)(?: \([^)]*\))? ([0-9a-f]{7,})\] (.+)$/m;
 
 // git commit, git push and gh pr create that worked. `commit` says whether
 // one was made on the way.
-function milestone(line, raw) {
+function milestone(line, raw, failed = false) {
   const text = plain(raw);
   // Quoted text is no command: git commit -m "explain git push".
   const command = commandsIn(line).map((c) => c.command).join('\n');
+  const m = /\bgit\s+(?:-\S+\s+\S+\s+)*commit\b/.test(command) ? text.match(COMMITTED) : null;
+  const commit = m ? { type: 'commit', text: clip(clean(m[3]), 72), commit: true } : null;
+  // Made before the rest of the line failed: `git commit && git push`.
+  if (failed) return commit;
   // Behind a pipe the exit code says nothing, so read what git and gh said.
-  if (/^(?:error: |fatal: |GraphQL: |X |HTTP [45]\d\d)|^\s*! \[|\bfailed to push\b|\bnot mergeable\b|^pull request create failed/m.test(text)) return null;
+  if (/^(?:error: |fatal: |GraphQL: |X |HTTP [45]\d\d)|^\s*! \[|\bfailed to push\b|\bnot mergeable\b|^pull request create failed/m.test(text)) return commit;
   if (/\bgh\s+pr\s+create\b/.test(command)) {
     const m = text.match(/\/pull\/(\d+)\b/);
     return m ? { type: 'pr', text: `PR #${m[1]}` } : null; // gh always prints its address
@@ -67,11 +71,7 @@ function milestone(line, raw) {
     const m = text.match(/^\s*(?:\S+\.\.\S+|\* \[new branch\])\s+(\S+)\s+->/m);
     return { type: 'push', text: m ? clip(m[1], 40) : 'push', commit: COMMITTED.test(text) };
   }
-  if (/\bgit\s+(?:-\S+\s+\S+\s+)*commit\b/.test(command)) {
-    const m = text.match(COMMITTED);
-    return m ? { type: 'commit', text: clip(clean(m[3]), 72), commit: true } : null;
-  }
-  return null;
+  return commit;
 }
 
 // How much an edit changed: { file, added, removed } or null.

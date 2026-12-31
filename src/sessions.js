@@ -187,7 +187,10 @@ function createSessions({ now = Date.now } = {}) {
     if (TURN_OVER.has(signal.kind) && !signal.background) s.agents = null;
     s.compacting = signal.kind === 'compact-start' || (s.compacting && signal.kind === 'agent-stop');
     if (signal.kind === 'session-end') map.delete(s.id); // its line goes away
+    // Checks that passed on the way to the tests count too.
+    const passed = (signal.greens || []).filter((g) => g.key !== 'test').pop();
     if (signal.check) s.lastCheck = { ...signal.check, at: now() };
+    else if (passed) s.lastCheck = { type: passed.key, passed: true, at: now() };
     s.lastAt = now();
     s.seq = ++seq;
     for (const [id, other] of map) if (now() - other.lastAt > FORGET_MS) map.delete(id);
@@ -248,8 +251,7 @@ function createSessions({ now = Date.now } = {}) {
 // Green now, or run again with a result nobody can read: either way what the
 // line says is old news. Another file going green says nothing about it.
 function mended(failure, signal) {
-  const same = (scope) => covers(scope, failure.scope) || !failure.scope || (!failure.scope.targets.length && !(scope && scope.dir && failure.scope.dir && scope.dir !== failure.scope.dir));
-  if ((signal.greens || []).some((g) => g.key === failure.key && same(g.scope))) return true;
+  if ((signal.greens || []).some((g) => g.key === failure.key && covers(g.scope, failure.scope))) return true;
   const unknown = signal.kind === 'test-end' ? signal.passed == null && failure.key === 'test' : Boolean(signal.check) && signal.check.passed == null && signal.check.type === failure.key;
   return unknown && !signal.cut;
 }

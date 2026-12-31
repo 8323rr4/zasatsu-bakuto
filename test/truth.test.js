@@ -327,6 +327,13 @@ test('what broke leaves the line once it works again, however it was typed', () 
     ['pytest tests/a/test_x.py', 'Exit code 1\nFAILED tests/a/test_x.py::test_y - x\n1 failed in 0.1s', 'pytest tests/', '3 passed in 0.1s', true],
     ['npx eslint src/a.js', 'Exit code 1\n  1:1  error  no x', 'npx eslint src/b.js', '', false],
     ['cd web && npm run build', 'Exit code 1\nerror during build:\nx', 'cd api && npm run build', '', false],
+    ['npx jest a.test.js -t um', 'Exit code 1\n● soma › um\nTests: 1 failed, 1 total', 'npx jest a.test.js', 'Tests: 4 passed, 4 total', true],
+    ['npm test', 'Exit code 1\nFAIL src/cart.test.js\n● a › b\nTests: 1 failed, 1 total', 'npx jest auth', 'Tests: 4 passed, 4 total', false],
+    ['npm test', 'Exit code 1\nFAIL src/cart.test.js\n● a › b\nTests: 1 failed, 1 total', 'npx jest cart', 'Tests: 4 passed, 4 total', true],
+    ['pytest', 'Exit code 1\nFAILED tests/test_a.py::test_x - e\n1 failed in 0.1s', 'npm test', 'Tests: 4 passed, 4 total', false],
+    ['npm run test:e2e', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', 'npm test', 'Tests: 4 passed, 4 total', false],
+    ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npx prettier --check .', '', false],
+    ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npm run lint && npm test', 'Tests: 4 passed, 4 total', true],
     ['npm test -- -t "adds an item"', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', "npm test -- -t 'adds an item'", '1 passed', true],
   ];
   for (const [red, redText, green, greenText, over] of pairs) {
@@ -341,6 +348,11 @@ test('what broke leaves the line once it works again, however it was typed', () 
     assert.equal(sessions.list()[0].failure === null, over, `${red} -> ${green}`);
     assert.equal(feats.note(second).fixed, over, `${red} -> ${green}`);
   }
+});
+
+test('a commit made before the rest of the line failed is still a commit; in a folder that is not there, nothing ran', () => {
+  assert.equal(broke('git commit -am x && git push', 'Exit code 1\n[main 1234567] x\nTo x\n ! [rejected] main -> main\nerror: failed to push some refs').milestone.commit, true);
+  assert.equal(broke('cd nope && npm test', 'Exit code 1\nbash: line 1: cd: nope: No such file or directory').passed, null);
 });
 
 test('tests and a commit on one line count as both; a page that did not build is no build', () => {
