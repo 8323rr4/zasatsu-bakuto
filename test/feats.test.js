@@ -26,7 +26,7 @@ test('fixing what broke counts, running green again and again does not', () => {
 
 test('a commit counts as on green only while the code is as it was when the tests passed', () => {
   const feats = createFeats({ dayKey });
-  const commit = { kind: 'tool-done', session: 'a', tool: 'Bash', milestone: { type: 'commit', text: 'x' } };
+  const commit = { kind: 'tool-done', session: 'a', tool: 'Bash', milestone: { type: 'commit', text: 'x', commit: true } };
   feats.note(commit);
   feats.note(tests(true));
   feats.note({ kind: 'tool-done', session: 'a', tool: 'Edit' });

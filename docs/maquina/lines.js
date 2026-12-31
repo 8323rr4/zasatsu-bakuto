@@ -31,7 +31,8 @@
 
   function checkChip(c) {
     const name = { build: 'build', lint: 'lint', types: 'tsc' }[c.type] || String(c.type);
-    return { result: c.passed ? 'pass' : 'fail', text: `${name} ${c.passed ? '✓' : '✗'}`, key: c.passed ? 'checkPassed' : 'checkFailed' };
+    const result = c.passed === true ? 'pass' : c.passed === false ? 'fail' : 'unknown';
+    return { result, text: `${name} ${{ pass: '✓', fail: '✗', unknown: '?' }[result]}`, key: { pass: 'checkPassed', fail: 'checkFailed', unknown: 'checkUnknown' }[result] };
   }
 
   // What the turn has changed so far: files, lines added and removed.

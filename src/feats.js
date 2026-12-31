@@ -48,15 +48,19 @@ function createFeats({ now = Date.now, dayKey, saved = null } = {}) {
 
   const have = (f) => Math.min(f.target, f.count === 'stories' ? stories.size : f.count === 'symbols' ? symbols.size : counts[f.count]);
 
-  // What was broken in this conversation and now passes.
+  // What was broken in this conversation and now passes: the same tests or
+  // check, or a run of all the tests, which covers any part of them.
   function fixed(signal, passed) {
-    const id = `${signal.session}|${signal.key || signal.kind}`;
+    const about = `${signal.session}|${signal.key || signal.kind}`;
+    const id = `${about}|${signal.scope || ''}`;
     if (passed === false) {
       if (broken.size >= MAX_BROKEN) broken.delete(broken.keys().next().value);
       broken.set(id, true);
       return false;
     }
-    return passed === true && broken.delete(id);
+    if (passed !== true) return false;
+    const mended = signal.scope ? [id] : [...broken.keys()].filter((k) => k.startsWith(`${about}|`));
+    return mended.filter((k) => broken.delete(k)).length > 0;
   }
 
   // Returns { fixed, unlocked: [ids] }.
@@ -81,7 +85,7 @@ function createFeats({ now = Date.now, dayKey, saved = null } = {}) {
     }
     if (repaired) counts.fixes += 1;
     if (signal.kind === 'tool-done' && EDITS.has(signal.tool)) green.delete(signal.session);
-    if (signal.milestone && signal.milestone.type === 'commit' && green.has(signal.session)) counts.greenCommits += 1;
+    if (signal.milestone && signal.milestone.commit && green.has(signal.session)) counts.greenCommits += 1;
     if (signal.kind === 'session-end') green.delete(signal.session);
     return { fixed: repaired, unlocked: noteEvents(events) };
   }

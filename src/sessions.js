@@ -99,7 +99,8 @@ function createSessions({ now = Date.now } = {}) {
   // Work that goes on while a permission waits for you: it answers nothing.
   function isBeside(s, signal) {
     if (s.state !== 'waiting' || !s.askedBy || !TOOL_KINDS.has(signal.kind)) return false;
-    if (signal.call === s.askedBy.call) return false;
+    // A question comes back with your answers in it, so its name is enough.
+    if (signal.call === s.askedBy.call || (s.askedBy.question && signal.tool === s.askedBy.tool)) return false;
     if ((signal.agentId || null) !== s.askedBy.agent) return true;
     return !/-start$/.test(signal.kind) || now() - s.askedBy.at < ALONGSIDE_MS;
   }
@@ -125,7 +126,8 @@ function createSessions({ now = Date.now } = {}) {
       s.repeat = s.state === 'waiting' && (signal.confirmed || (s.why === signal.reason && s.asks === signal.detail));
       s.confirmed = Boolean(signal.confirmed);
       if (!s.repeat) s.asked = signal.ask ? now() : null;
-      if (signal.ask && signal.call) s.askedBy = { call: signal.call, agent: signal.agentId || null, at: now() };
+      const question = ['question', 'plan'].includes(signal.reason);
+      if ((signal.ask || question) && signal.call) s.askedBy = { call: signal.call, tool: signal.tool, question, agent: signal.agentId || null, at: now() };
       else if (!s.repeat && !signal.confirmed) s.askedBy = null;
       if (!s.repeat || !s.asks) {
         s.why = signal.reason || 'question';
@@ -173,11 +175,13 @@ function createSessions({ now = Date.now } = {}) {
     if (signal.milestone) s.milestone = signal.milestone;
     // Broken tests and builds stay in sight until they pass; any other error
     // goes away as soon as the agent moves on.
-    if (signal.failure) s.failure = { key: signal.key, text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
-    else if (s.failure && (s.failure.key === signal.key ? ['tool-done', 'test-end'].includes(signal.kind) : !s.failure.stays && TOOL_KINDS.has(signal.kind))) s.failure = null;
+    if (signal.failure) s.failure = { key: signal.key, scope: signal.scope || null, text: signal.failure, stays: signal.kind === 'test-end' || Boolean(signal.check) };
+    else if (s.failure && (s.failure.key === signal.key ? ['tool-done', 'test-end'].includes(signal.kind) && (!signal.scope || signal.scope === s.failure.scope) : !s.failure.stays && TOOL_KINDS.has(signal.kind))) s.failure = null;
     if (signal.kind === 'turn-end') s.said = signal.said || null;
     if (signal.kind === 'agent-start') (s.agents ||= new Set()).add(signal.agent);
     if (signal.kind === 'agent-stop' && s.agents) s.agents.delete(signal.agent);
+    // The subagent that asked is gone: nobody waits for that answer any more.
+    if (signal.kind === 'agent-stop' && s.state === 'waiting' && s.askedBy && s.askedBy.agent === signal.agent) goOn(s);
     if (TURN_OVER.has(signal.kind) && !signal.background) s.agents = null;
     s.compacting = signal.kind === 'compact-start' || (s.compacting && signal.kind === 'agent-stop');
     if (signal.kind === 'session-end') map.delete(s.id); // its line goes away
@@ -186,6 +190,14 @@ function createSessions({ now = Date.now } = {}) {
     s.seq = ++seq;
     for (const [id, other] of map) if (now() - other.lastAt > FORGET_MS) map.delete(id);
     return s;
+  }
+
+  // You answered: the agent works again before its next event says so.
+  function goOn(s) {
+    if (!s || s.state !== 'waiting') return;
+    s.state = 'working';
+    s.waitingSince = null;
+    s.askedBy = null;
   }
 
   // Conversations still in the middle of a turn, other than `except`.
@@ -221,6 +233,7 @@ function createSessions({ now = Date.now } = {}) {
   return {
     note,
     setMeta,
+    answered: (id) => goOn(map.get(id)),
     busy,
     setContext,
     silentIds: () => [...map.values()].map(summary).filter((s) => s.silent).map((s) => s.id).sort().join(','),

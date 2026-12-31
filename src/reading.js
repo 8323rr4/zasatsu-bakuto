@@ -47,7 +47,10 @@ function firstError(raw) {
   return clip(`${name}${lines[at].replace(/^npm error\s+/, '')}`, 110);
 }
 
-// git commit, git push and gh pr create that worked.
+const COMMITTED = /^\[(\S+)(?: \([^)]*\))? ([0-9a-f]{7,})\] (.+)$/m;
+
+// git commit, git push and gh pr create that worked. `commit` says whether
+// one was made on the way.
 function milestone(line, raw) {
   const text = plain(raw);
   // Quoted text is no command: git commit -m "explain git push".
@@ -62,11 +65,11 @@ function milestone(line, raw) {
   if (/\bgit\s+(?:-\S+\s+\S+\s+)*push\b/.test(command)) {
     if (/Everything up-to-date/.test(text)) return null;
     const m = text.match(/^\s*(?:\S+\.\.\S+|\* \[new branch\])\s+(\S+)\s+->/m);
-    return { type: 'push', text: m ? clip(m[1], 40) : 'push' };
+    return { type: 'push', text: m ? clip(m[1], 40) : 'push', commit: COMMITTED.test(text) };
   }
   if (/\bgit\s+(?:-\S+\s+\S+\s+)*commit\b/.test(command)) {
-    const m = text.match(/^\[(\S+)(?: \([^)]*\))? ([0-9a-f]{7,})\] (.+)$/m);
-    return m ? { type: 'commit', text: clip(clean(m[3]), 72) } : null;
+    const m = text.match(COMMITTED);
+    return m ? { type: 'commit', text: clip(clean(m[3]), 72), commit: true } : null;
   }
   return null;
 }

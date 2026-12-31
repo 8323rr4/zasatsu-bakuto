@@ -123,13 +123,22 @@ function shellResult(base, payload, failed) {
     else if (failed && passed !== false) passed = false;
     if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
     if (cut) passed = null;
-    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail, failure: passed === false ? firstFailedTest(text) || firstError(text) : null };
+    return { ...base, kind: 'test-end', key: 'test', scope: run.scope, passed, summary, cut, detail, failure: passed === false ? firstFailedTest(text) || firstError(text) : null };
   }
+  let type = run.kind;
   let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
-  // `npm run build && deploy`: only the output says which of the two broke.
-  if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) passed = judgeCheckOutput(withoutTheRest(text), 'build');
+  if (failed && run.next.length) {
+    // `npm run lint && npm run build`: the step that broke is the last one
+    // that started, and npm names each as it starts. Without names, nobody knows.
+    const started = [run, ...run.next].filter((c) => c.name && new RegExp(`^> .*(?:^|\\s)${c.name.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'm').test(text)).pop();
+    if (started) type = started.kind;
+    else passed = null;
+  } else if (failed && run.followed && judgeCheckOutput(withoutTheRest(text), 'build') !== false) {
+    // `npm run build && deploy`: only the output says which of the two broke.
+    passed = judgeCheckOutput(withoutTheRest(text), 'build');
+  }
   if (cut) passed = null;
-  return { ...plainSignal, check: { type: run.kind, passed }, failure: passed === false ? firstError(text) : null, milestone: failed ? null : milestone(String(input.command || ''), text) };
+  return { ...plainSignal, key: type, check: { type, passed }, failure: passed === false ? firstError(text) : null, milestone: failed ? null : milestone(String(input.command || ''), text) };
 }
 
 function notification(base, payload) {

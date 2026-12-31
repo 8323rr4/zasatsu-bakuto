@@ -534,6 +534,7 @@ function createDomainServer({
       const found = [...asks].find(([, ask]) => ask.id === url.searchParams.get('id'));
       const behavior = url.searchParams.get('behavior');
       if (!found || !['allow', 'deny'].includes(behavior)) return res.writeHead(404).end();
+      sessions.answered(found[0]);
       release(found[0], found[1], { behavior });
       return res.writeHead(204).end();
     }

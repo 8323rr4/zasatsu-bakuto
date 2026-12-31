@@ -35,9 +35,9 @@ test('finds the line that says what went wrong', () => {
 });
 
 test('commits, pushes and pull requests', () => {
-  assert.deepEqual(milestone('git commit -m "x"', '[main 3a580d2] Fix the cart\n 2 files changed'), { type: 'commit', text: 'Fix the cart' });
+  assert.deepEqual(milestone('git commit -m "x"', '[main 3a580d2] Fix the cart\n 2 files changed'), { type: 'commit', text: 'Fix the cart', commit: true });
   assert.equal(milestone('git commit -m "x"', 'nothing to commit'), null);
-  assert.deepEqual(milestone('git push -u origin fix', 'To github.com:x/y.git\n * [new branch]      fix -> fix'), { type: 'push', text: 'fix' });
+  assert.deepEqual(milestone('git push -u origin fix', 'To github.com:x/y.git\n * [new branch]      fix -> fix'), { type: 'push', text: 'fix', commit: false });
   assert.equal(milestone('git push', 'Everything up-to-date'), null);
   assert.deepEqual(milestone('gh pr create --fill', 'https://github.com/x/y/pull/12'), { type: 'pr', text: 'PR #12' });
   assert.equal(milestone('git status', ''), null);

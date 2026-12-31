@@ -140,7 +140,17 @@ function readCommand(line) {
   const followed = after.length > 0 && commands[at].then === '&&';
   // Looking for the errors themselves is no filter: none shown, none there.
   const filtered = commands[at].then === '|' && after.some((c) => /^(?:e?grep|rg|findstr|Select-String|sls|awk|sed)\b/i.test(c.command)) && !/\b(?:grep|rg|findstr|Select-String|sls)\s+(?:-\S+\s+)*["']?(?:error|TS\d*)\b/i.test(line);
-  return { kind: kinds[at], masked, followed, filtered, chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)) };
+  // The checks chained after it: `npm run lint && npm run build`.
+  const next = after.map((c, i) => ({ kind: kinds[at + 1 + i], name: c.command.split(/\s+/).filter((w) => !/^(?:-.*|run|npm|pnpm|yarn|bun)$/.test(w))[0] || '' })).filter((c) => c.kind && c.kind !== 'test');
+  const name = commands[at].command.split(/\s+/).filter((w) => !/^(?:-.*|run|npm|pnpm|yarn|bun)$/.test(w))[0] || '';
+  // Only some of the tests: a file, a name, a filter. Null for all of them.
+  const scope = kinds[at] === 'test' && /[\w-]+\.(?:test|spec)\b|\.(?:py|rb|php|[cm]?[jt]sx?|go|rs|java|cs)\b|::|\s-(?:t|k|m|run|g)\s|--(?:grep|filter|test-name-pattern|testNamePattern)\b/.test(commandsRaw(line, at)) ? commandsRaw(line, at) : null;
+  return { kind: kinds[at], name, next, scope, masked, followed, filtered, chained: commands.slice(0, at).some((c) => c.then === '&&' && !/^(?:cd|export|source|set|pushd|Set-Location)\b/i.test(c.command)) };
+}
+
+// The command as written, quotes and all, close enough to compare two runs.
+function commandsRaw(line, at) {
+  return (String(line).split(/&&|\|\||[;|\n]/).filter((c) => c.trim())[at] || String(line)).trim().replace(/\s+/g, ' ').slice(0, 300);
 }
 
 const isTestCommand = (line) => readCommand(line)?.kind === 'test';

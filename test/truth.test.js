@@ -260,3 +260,49 @@ test('a small error leaves the line when the agent moves on; broken tests stay u
   sessions.note(ran('npm test', '12 passed'));
   assert.equal(sessions.list()[0].failure, null);
 });
+
+test('a check nobody can judge is a question mark, not a failure', () => {
+  const s = createSessions();
+  s.note(ran('npm run lint 2>&1 | tail -20', '\n> shop@1.0.0 lint\n> eslint .\n'));
+  assert.equal(s.list()[0].lastCheck.passed, null);
+  const context = { window: {} };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'lines.js'), 'utf8'), context);
+  assert.deepEqual({ ...context.window.DomainLines.checkChip(s.list()[0].lastCheck) }, { result: 'unknown', text: 'lint ?', key: 'checkUnknown' });
+});
+
+test('in a chain of checks, the one that broke gets the blame', () => {
+  const both = broke('npm run lint && npm run build', 'Exit code 1\n\n> shop@1.0.0 lint\n> eslint .\n\n\n> shop@1.0.0 build\n> vite build\n\nerror during build:\nCould not resolve "./x"');
+  assert.deepEqual(both.check, { type: 'build', passed: false });
+  const first = broke('npm run lint && npm run build', 'Exit code 1\n\n> shop@1.0.0 lint\n> eslint .\n\n✖ 1 problem (1 error, 0 warnings)');
+  assert.deepEqual(first.check, { type: 'lint', passed: false });
+  assert.equal(broke('npx eslint . && npx tsc', 'Exit code 2\nsrc/a.ts(1,1): error TS1005').check.passed, null, 'nobody says which');
+});
+
+test('questions stay while a subagent works; an answer given on the machine shows at once', () => {
+  const s = createSessions();
+  const note = (event, extra) => s.note(classify(hook(event, extra)));
+  const question = { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which color?' }] } };
+  note('PreToolUse', question);
+  note('PostToolUse', { tool_name: 'Read', tool_input: { file_path: 'a' }, tool_response: {}, agent_id: 'sub' });
+  assert.equal(s.list()[0].state, 'waiting');
+  note('PostToolUse', { tool_name: 'AskUserQuestion', tool_input: { ...question.tool_input, answers: { 'Which color?': 'Blue' } }, tool_response: {} });
+  assert.equal(s.list()[0].state, 'working');
+  const ask = { tool_name: 'Bash', tool_input: { command: 'rm x' }, agent_id: 'sub' };
+  note('PermissionRequest', ask);
+  s.answered('s1');
+  assert.equal(s.list()[0].state, 'working');
+  note('PermissionRequest', ask);
+  note('SubagentStop', { agent_id: 'sub', agent_type: 'Explore' });
+  assert.equal(s.list()[0].state, 'working', 'whoever asked is gone');
+});
+
+test('commit and push in one go is a commit too; another test file going green fixes nothing', () => {
+  const { milestone } = ran('git commit -am "x" && git push', '[main 1234567] x\n 1 file changed\nTo github.com:a/b.git\n   1234567..89abcde  main -> main');
+  assert.deepEqual([milestone.type, milestone.commit], ['push', true]);
+  const feats = require('../src/feats').createFeats({ dayKey: () => 'd' });
+  feats.note(broke('npx vitest run a.test.js', 'Exit code 1\n Tests  1 failed (1)'));
+  assert.equal(feats.note(ran('npx vitest run b.test.js', ' Tests  4 passed (4)')).fixed, false);
+  assert.equal(feats.note(ran('npx vitest run a.test.js', ' Tests  1 passed (1)')).fixed, true);
+  feats.note(broke('npx vitest run a.test.js', 'Exit code 1\n Tests  1 failed (1)'));
+  assert.equal(feats.note(ran('npx vitest run', ' Tests  9 passed (9)')).fixed, true, 'all of them covers that one');
+});
