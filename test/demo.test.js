@@ -17,11 +17,13 @@ test('the seeded demo always tells the whole story', () => {
   const find = (type) => events.find((e) => e.type === type);
   assert.equal(events[0].type, 'expand');
   assert.equal(find('miss').reason, 'tests-red');
-  assert.ok(events.some((e) => e.type === 'spin' && e.indicator.failed), 'a consecutive effect fails');
+  assert.deepEqual(events.filter((e) => e.type === 'replay').map((e) => e.stage.consecutive), [1, 2, 3], 'what failed is done again: ×2, ×3, ×4');
+  assert.ok(find('attention'), 'it calls you');
   const jackpot = find('jackpot');
   assert.ok(jackpot.guaranteed, 'pseudo-consecutive x4 guarantees it');
   assert.ok(find('heal'), 'failures heal during the round');
   assert.ok(!events.some((e) => e.riichiKind === 'lottery'));
+  assert.equal(jackpot.reels[0], 3, 'three 3s on the final train, as in chapter 183');
   const second = events.filter((e) => e.type === 'riichi')[1];
   assert.equal(second.scenario.id, 'final');
   assert.deepEqual(second.chanceUps, { yume: true, amanokawa: true, group: 'other' });

@@ -31,6 +31,7 @@ const STATE_BY_KIND = {
   'tool-done': 'working',
   'tool-fail': 'working',
   'test-start': 'riichi',
+  'check-start': 'riichi',
   'test-end': 'working',
   attention: 'waiting',
   'turn-end': 'done',

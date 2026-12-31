@@ -4,7 +4,7 @@
 // agent-agnostic signal the game understands. Adapters for other agents
 // only need to produce the same signal kinds.
 
-const { SHELL_TOOLS, readCommand, isTestCommand, checkKind } = require('./commands');
+const { SHELL_TOOLS, commandsIn, readCommand, isTestCommand, checkKind } = require('./commands');
 const { responseText, judgeTestOutput, judgeCheckOutput, testSummary } = require('./results');
 
 // Tools that stop the agent until you answer, whatever the permission mode.
@@ -66,6 +66,18 @@ function describeTool(payload) {
   return text ? `${name} ${clip(oneLine(text), 48)}` : name;
 }
 
+// What it takes to say "the agent did the same thing again": the same kind
+// of check, the same program, or the same tool on the same file.
+function keyOf(payload, run = null) {
+  if (run) return run.kind;
+  const input = payload.tool_input || {};
+  if (SHELL_TOOLS.has(payload.tool_name)) {
+    const first = commandsIn(input.command || '').filter((c) => !/^(?:cd|export|echo)\b/.test(c.command))[0];
+    return `run:${first ? first.command.split(/\s+/).slice(0, 2).join(' ') : ''}`;
+  }
+  return `${payload.tool_name}:${input.file_path || input.path || ''}`;
+}
+
 // The question itself, when the agent asks one.
 function questionOf(input) {
   const first = input && Array.isArray(input.questions) ? input.questions[0] : null;
@@ -83,7 +95,7 @@ function shellResult(base, payload, failed) {
   const input = payload.tool_input || {};
   const run = readCommand(input.command);
   const detail = describeTool(payload);
-  const plainSignal = { ...base, kind: failed ? 'tool-fail' : 'tool-done', detail };
+  const plainSignal = { ...base, kind: failed ? 'tool-fail' : 'tool-done', key: keyOf(payload, run), detail };
   const response = payload.tool_response;
   // A background command has only just started: its result is not in yet.
   if (!run || input.run_in_background || (response && response.backgroundTaskId)) return plainSignal;
@@ -98,7 +110,7 @@ function shellResult(base, payload, failed) {
     if (failed && passed !== false) passed = false;
     if (failed && run.chained && !summary && !/\bFAIL|not ok\b/.test(text)) passed = null;
     if (cut) passed = null;
-    return { ...base, kind: 'test-end', passed, summary, cut, detail };
+    return { ...base, kind: 'test-end', key: 'test', passed, summary, cut, detail };
   }
   let passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind) : true;
   if (cut) passed = null;
@@ -130,16 +142,18 @@ function classify(payload) {
     case 'PreToolUse': {
       const detail = describeTool(payload);
       if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || detail };
-      return { ...base, kind: shell && !input.run_in_background && isTestCommand(input.command) ? 'test-start' : 'tool-start', detail };
+      const run = shell && !input.run_in_background ? readCommand(input.command) : null;
+      if (!run) return { ...base, kind: 'tool-start', detail };
+      return { ...base, kind: run.kind === 'test' ? 'test-start' : 'check-start', key: keyOf(payload, run), detail };
     }
     case 'PermissionRequest':
       // Asked the moment the prompt opens; the notification comes 6 s later.
       if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || describeTool(payload) };
       return { ...base, kind: 'attention', reason: 'permission', ask: true, detail: describeTool(payload) };
     case 'PostToolUse':
-      return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', detail: describeTool(payload) };
+      return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', key: keyOf(payload), detail: describeTool(payload) };
     case 'PostToolUseFailure':
-      return shell ? shellResult(base, payload, true) : { ...base, kind: 'tool-fail', detail: describeTool(payload) };
+      return shell ? shellResult(base, payload, true) : { ...base, kind: 'tool-fail', key: keyOf(payload), detail: describeTool(payload) };
     case 'Notification':
       return notification(base, payload);
     case 'Stop': {

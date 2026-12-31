@@ -9,19 +9,24 @@
 //                              no domain is open)
 //   Spin + lottery .......... every finished tool call draws at about 1/239
 //   Notice effects 予告演出 ... Edit/Write = shutter doors, other tools =
-//                              reserve balls, a failed tool call that the agent
-//                              redoes = pseudo-consecutive 疑似連 (x2, x3, x4).
-//                              Green < red < gold. Rainbow, or reaching x4,
-//                              confirms the jackpot. 疑似連 carries a high risk
-//                              of failing outside increased probability (ch. 187)
-//   Riichi .................. develops once at least one effect has played:
-//                              a test run (or a won lottery) reveals two of the
-//                              three numbers and plays one of four scenarios
+//                              reserve balls. Green < red < gold; rainbow only
+//                              ever appears on a winning draw
+//   Pseudo-consecutive 疑似連  the sequence is replayed and the damage undone:
+//                              something failed and the agent does it again.
+//                              x2, x3, x4; x4 confirms the jackpot. Risky
+//                              outside increased probability (ch. 187)
+//   Riichi .................. develops once at least one effect has played
+//                              (ch. 183): two of the three numbers show and one
+//                              of four scenarios plays. Tests, builds, linters
+//                              and type checks always bring one, and their real
+//                              result decides it; other effects bring one now
+//                              and then, the hotter the likelier
 //   Chance up ............... Yume background, Amanokawa cut-in, group notice
 //                              (anything but trains = confirmed)
-//   Result .................. red tests always miss; green tests hit with the
-//                              scenario's reliability. A miss sends the stage
-//                              back to the start
+//   Result .................. red never hits; green hits with the scenario's
+//                              reliability. A miss sends the stage back to the
+//                              start. A confirmed jackpot that meets red tests
+//                              is owed: it lands on the next green
 //   Jackpot ................. the domain disappears; 4:11 of unlimited cursed
 //                              energy ("Admiring You"). Failures are healed by
 //                              the automatic reverse cursed technique
@@ -38,7 +43,14 @@ const ROUND_MS = (4 * 60 + 11) * 1000;
 const LOTTERY_RIICHI_MS = 7000;
 
 const ODDS = { normal: 1 / 239, faster: 1 / 239, increased: 1 / 24, hidden: 1 / 24 };
-const BASE_HIT = { normal: 0.25, faster: 0.25, increased: 0.6, hidden: 0.6 };
+// Green tests, and green builds, linters or type checks (they run far more
+// often). The manga: over 20% from the first good sign on (ch. 187).
+const BASE_HIT = {
+  test: { normal: 0.25, faster: 0.25, increased: 0.6, hidden: 0.6 },
+  check: { normal: 0.08, faster: 0.08, increased: 0.3, hidden: 0.3 },
+};
+// How often a plain effect develops into a riichi of its own.
+const DEVELOP = { green: 0.03, red: 0.12, gold: 0.4, rainbow: 1 };
 const COLOR_RANK = { green: 1, red: 2, gold: 3, rainbow: 4 };
 const COLOR_BONUS = { green: 0, red: 0.15, gold: 0.35 };
 // 疑似連: the first redo shows x2. "4回目" (x4) confirms, i.e. three redos.
@@ -57,12 +69,18 @@ const SCENARIOS = {
   final: { id: 'final', jp: '華金終電リーチ', name: 'Friday Night Final Train Riichi', stars: 3 },
 };
 // Scenario choice depends on the (already decided) outcome, like a real
-// pachinko machine. These weights make the final train hit over 80% of the
-// time even with only green effects ("期待度80%超え"), and the transit card rarely.
-const SCENARIO_WEIGHTS = {
-  hit: { transit: 1, seat: 3, potty: 3, final: 8 },
-  miss: { transit: 8, seat: 4, potty: 4, final: 0.5 },
-};
+// pachinko machine. However likely a hit was, the final train on a miss is
+// kept rare enough for it to hit about 85% of the time ("期待度80%超え").
+const HIT_WEIGHTS = { transit: 1, seat: 3, potty: 3, final: 8 };
+const MISS_WEIGHTS = { transit: 8, seat: 4, potty: 4 };
+const FINAL_TRUST = 0.85;
+function scenarioWeights(hit, chance) {
+  if (hit) return HIT_WEIGHTS;
+  const total = (table) => Object.values(table).reduce((a, b) => a + b, 0);
+  const p = Math.min(chance, 0.95);
+  const share = Math.min(0.5, ((p * HIT_WEIGHTS.final) / total(HIT_WEIGHTS) / (1 - p)) * ((1 - FINAL_TRUST) / FINAL_TRUST));
+  return { ...MISS_WEIGHTS, final: (total(MISS_WEIGHTS) * share) / (1 - share) };
+}
 // Chance-up presentations, also chosen from the decided outcome.
 const CHANCE_UP = {
   hit: { yume: 0.35, amanokawa: 0.3, group: 0.25, groupOther: 0.4 },
@@ -86,6 +104,9 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   let turnActive = false;
   let token = 0;
   let owed = 0; // lottery wins drawn while another riichi was playing
+  let carried = false; // a confirmed jackpot that met red tests: the next green pays it
+  const damage = new Set(); // what failed, until the agent does it again
+  let waiting = null; // tests or checks that started while another riichi played
   let last = { label: 'agent', session: 'default' };
   if (saved && typeof saved === 'object') restore(saved);
 
@@ -97,6 +118,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     if (['normal', 'increased', 'faster', 'hidden'].includes(data.mode)) mode = data.mode;
     if (Number.isInteger(data.jitanLeft) && data.jitanLeft >= 0 && data.jitanLeft <= 100) jitanLeft = data.jitanLeft;
     if ((mode === 'faster') && !jitanLeft) mode = 'normal';
+    carried = data.carried === true;
   }
 
   function freshStage() {
@@ -131,7 +153,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   function indicatorColor(won) {
     return won
       ? weighted({ red: 20, gold: 50, rainbow: 30 })
-      : weighted({ green: 700, red: 220, gold: 75, rainbow: 5 });
+      : weighted({ green: 705, red: 220, gold: 75 });
   }
 
   function losingReels() {
@@ -142,7 +164,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
   }
 
   function guaranteed() {
-    return stage.best === 'rainbow' || stage.consecutive >= GUARANTEE_CONSECUTIVE;
+    return carried || stage.best === 'rainbow' || stage.consecutive >= GUARANTEE_CONSECUTIVE;
   }
 
   function event(type, extra = {}) {
@@ -160,6 +182,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
         best: stage.best,
         consecutive: stage.consecutive,
         guaranteed: guaranteed(),
+        carried,
       },
       stats: { ...stats },
       roundEndsAt: round ? round.endsAt : null,
@@ -209,25 +232,50 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     return ups;
   }
 
-  function startRiichi(kind, hit) {
+  // `chance` is how likely this riichi was to hit (see scenarioWeights).
+  function startRiichi(kind, hit, chance, detail) {
     const symbol = hit ? winningSymbol() : pick();
-    const scenario = SCENARIOS[weighted(SCENARIO_WEIGHTS[hit ? 'hit' : 'miss'])];
+    const scenario = SCENARIOS[weighted(scenarioWeights(hit, chance))];
     const ups = chanceUps(hit);
     token += 1;
-    riichi = { kind, hit, symbol, scenario, token };
-    const extra = { reels: [symbol, symbol, null], scenario, riichiKind: kind, chanceUps: ups };
+    riichi = { kind, hit, symbol, scenario, token, sure: guaranteed() || ups.group === 'other' };
+    const extra = { reels: [symbol, symbol, null], scenario, riichiKind: kind, chanceUps: ups, detail };
     if (kind === 'lottery') Object.assign(extra, { resolveIn: LOTTERY_RIICHI_MS, token });
     return event('riichi', extra);
   }
 
-  function hitChanceIfGreen() {
+  function hitChanceIfGreen(kind) {
     if (guaranteed()) return 1;
-    return Math.min(0.95, BASE_HIT[mode] + (COLOR_BONUS[stage.best] || 0));
+    return Math.min(0.95, BASE_HIT[kind][mode] + (COLOR_BONUS[stage.best] || 0) * (kind === 'test' ? 1 : 0.5));
+  }
+
+  // Tests, a build, a linter or a type check started: their riichi.
+  function startReal(kind, signal) {
+    const out = [];
+    stats.spins += 1;
+    countJitan();
+    // They failed before and run again: 疑似連, the sequence is replayed.
+    if (hurtBy(signal)) out.push(replay(signal));
+    // Riichi only develops after at least one effect; a reserve ball is thrown.
+    if (!stage.best) addIndicator('ball', indicatorColor(false));
+    const chance = hitChanceIfGreen(kind);
+    out.push(startRiichi(kind, random() < chance, chance, signal.detail));
+    return out;
+  }
+
+  // 疑似連: what failed is done again and the damage comes undone, if the
+  // replay holds. Outside increased probability it often does not (ch. 187).
+  function replay(signal) {
+    const color = indicatorColor(false);
+    const held = addIndicator('consecutive', color);
+    if (!held) stage.consecutive = 0;
+    damage.delete(wound(signal));
+    return event('replay', { reels: losingReels(), indicator: { kind: 'consecutive', color, failed: !held }, detail: signal.detail });
   }
 
   // `tests` is the real test result ({ passed, summary }) when tests decided.
   function jackpot(detail, tests = null) {
-    const { symbol, scenario } = riichi;
+    const { symbol, scenario, kind } = riichi;
     const odd = symbol % 2 === 1;
     const hiddenRevealed = mode === 'hidden';
     const wasGuaranteed = guaranteed();
@@ -239,6 +287,9 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       jitanLeft = JITAN_SPINS[random() < 0.5 ? 0 : 1];
     }
     riichi = null;
+    carried = false;
+    damage.clear();
+    waiting = null;
     stage = freshStage();
     domain = 'round';
     round = { endsAt: now() + ROUND_MS };
@@ -255,15 +306,20 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       roundMs: ROUND_MS,
       detail,
       tests,
+      riichiKind: kind,
     });
   }
 
   function miss(reason, detail, tests = null) {
-    const { symbol, scenario } = riichi;
+    const { symbol, scenario, sure, kind } = riichi;
+    // Confirmed means confirmed: red tests only put it off.
+    if (sure && kind !== 'lottery') carried = true;
+    // The replays so far still count while the agent keeps at it.
+    const consecutive = damage.size ? stage.consecutive : 0;
     riichi = null;
-    stage = freshStage();
+    stage = { ...freshStage(), consecutive };
     stats.misses += 1;
-    return event('miss', { reels: [symbol, symbol, (symbol % SYMBOLS) + 1], scenario, reason, detail, tests });
+    return event('miss', { reels: [symbol, symbol, (symbol % SYMBOLS) + 1], scenario, reason, detail, tests, riichiKind: kind });
   }
 
   function spin(signal, kind) {
@@ -273,15 +329,34 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     const color = indicatorColor(won);
     if (riichi) {
       // A riichi is already playing: the spin is held as a reserve ball.
-      if (kind === 'ball') addIndicator(kind, color);
+      addIndicator('ball', color);
       if (won) owed += 1;
-      return [event('hold', { indicator: { kind, color }, jitanEnded, detail: signal.detail })];
+      return [event('hold', { indicator: { kind: 'ball', color }, jitanEnded, detail: signal.detail })];
     }
-    const ok = addIndicator(kind, color);
-    const indicator = ok ? { kind, color } : { kind, color, failed: true };
-    const out = [event('spin', { reels: losingReels(), indicator, jitanEnded, detail: signal.detail })];
-    if (won) out.push(startRiichi('lottery', true));
+    const out = [];
+    if (hurtBy(signal)) out.push(replay(signal));
+    else {
+      addIndicator(kind, color);
+      out.push(event('spin', { reels: losingReels(), indicator: { kind, color }, jitanEnded, detail: signal.detail }));
+    }
+    const develops = won || guaranteed() || random() < DEVELOP[color];
+    if (develops) out.push(startRiichi('lottery', won || guaranteed(), ODDS[mode] / 0.08, signal.detail));
     return out;
+  }
+
+  // Something the agent did failed: damage, until it does it again.
+  const wound = (signal) => `${signal.session}|${signal.key}`;
+  const hurtBy = (signal) => Boolean(signal.key) && damage.has(wound(signal));
+  function hurt(signal) {
+    if (signal.key) damage.add(wound(signal));
+  }
+
+  // The riichi of tests or checks that had to wait for another one.
+  function startWaiting() {
+    if (!waiting || riichi || domain !== 'open') return [];
+    const { kind, signal } = waiting;
+    waiting = null;
+    return startReal(kind, signal);
   }
 
   // How a turn ended: on its own, by an error or a usage limit, or by you.
@@ -291,11 +366,20 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     return event('turn-end', { how, detail: signal.detail, background: signal.background || 0 });
   }
 
+  // What comes after a miss: a win still owed, or a riichi that waited.
+  function next() {
+    const paid = payOwed();
+    return paid.length ? paid : startWaiting();
+  }
+  const forget = (kind) => {
+    if (waiting && waiting.kind === kind) waiting = null;
+  };
+
   // A win drawn while another riichi played is played next.
   function payOwed() {
     if (!owed || riichi || domain !== 'open') return [];
     owed -= 1;
-    return [startRiichi('lottery', true)];
+    return [startRiichi('lottery', true, ODDS[mode])];
   }
 
   function handle(raw) {
@@ -304,7 +388,7 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     const signal = over ? { ...raw, kind: 'turn-end' } : raw;
     last = { label: signal.label, session: signal.session };
     const out = [];
-    const working = ['turn-start', 'tool-start', 'tool-done', 'tool-fail', 'test-start', 'test-end'].includes(signal.kind);
+    const working = ['turn-start', 'tool-start', 'tool-done', 'tool-fail', 'test-start', 'test-end', 'check-start'].includes(signal.kind);
     if (working) turnActive = true;
     if (working && domain === 'closed') out.push(expand());
 
@@ -342,44 +426,61 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
         break;
 
       case 'tool-done':
+        if (signal.check && riichi && riichi.kind === 'check') {
+          if (signal.check.passed === true) {
+            out.push(...(riichi.hit ? [jackpot(signal.detail)] : [miss('check-green', signal.detail), ...next()]));
+          } else {
+            if (signal.check.passed === false) hurt(signal);
+            out.push(miss(signal.check.passed === false ? 'check-red' : 'unknown', signal.detail), ...next());
+          }
+          break;
+        }
+        if (signal.check) forget('check');
         out.push(...spin(signal, DOOR_TOOLS.has(signal.tool) ? 'door' : 'ball'));
         break;
 
-      case 'tool-fail':
-        out.push(...spin(signal, 'consecutive'));
-        break;
-
-      case 'test-start': {
-        if (riichi && riichi.kind === 'lottery') {
-          out.push(event('status', { detail: signal.detail }));
+      case 'tool-fail': {
+        const check = riichi && riichi.kind === 'check' && signal.check;
+        if (check) {
+          hurt(signal);
+          out.push(miss(signal.check.passed === false ? 'check-red' : 'cut', signal.detail, null), ...next());
           break;
         }
-        stats.spins += 1;
-        countJitan();
-        // Riichi only develops after at least one effect; a reserve ball is thrown.
-        if (!stage.best) addIndicator('ball', indicatorColor(false));
-        const e = startRiichi('test', random() < hitChanceIfGreen());
-        e.detail = signal.detail;
-        out.push(e);
+        hurt(signal);
+        out.push(event('damage', { detail: signal.detail }));
         break;
       }
 
-      case 'test-end':
-        if (!riichi || riichi.kind !== 'test') {
+      case 'check-start':
+      case 'test-start': {
+        const kind = signal.kind === 'test-start' ? 'test' : 'check';
+        if (riichi) {
+          // Tests matter more than a plain check that is waiting.
+          if (!waiting || kind === 'test') waiting = { kind, signal };
           out.push(event('status', { detail: signal.detail }));
           break;
         }
-        {
-          // The real result always comes with the show: green tests that lose
-          // the draw miss as 'tests-green', never as a bare ハズレ.
-          const tests = { passed: signal.passed, summary: signal.summary || null };
-          if (signal.cut) out.push(miss('cut', signal.detail, tests));
-          else if (signal.passed === false) out.push(miss('tests-red', signal.detail, tests));
-          else if (signal.passed == null) out.push(miss('unknown', signal.detail, tests));
-          else out.push(riichi.hit ? jackpot(signal.detail, tests) : miss('tests-green', signal.detail, tests));
-          out.push(...payOwed());
-        }
+        out.push(...startReal(kind, signal));
         break;
+      }
+
+      case 'test-end': {
+        // The real result always comes with the show: green tests that lose
+        // the draw miss as 'tests-green', never as a bare ハズレ.
+        const tests = { passed: signal.passed, summary: signal.summary || null };
+        if (signal.passed === false) hurt(signal);
+        if (!riichi || riichi.kind !== 'test') {
+          forget('test');
+          out.push(event('result', { detail: signal.detail, tests, cut: Boolean(signal.cut) }));
+          break;
+        }
+        if (signal.cut) out.push(miss('cut', signal.detail, tests));
+        else if (signal.passed === false) out.push(miss('tests-red', signal.detail, tests));
+        else if (signal.passed == null) out.push(miss('unknown', signal.detail, tests));
+        else out.push(riichi.hit ? jackpot(signal.detail, tests) : miss('tests-green', signal.detail, tests));
+        out.push(...next());
+        break;
+      }
 
       case 'attention':
         out.push(event('attention', { detail: signal.detail }));
@@ -388,12 +489,14 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       // The conversation that started the tests ended its turn while others
       // keep the domain open: its riichi expires, the domain stays.
       case 'riichi-expire':
-        if (riichi && riichi.kind === 'test') out.push(miss('expired'), ...payOwed());
+        if (riichi && riichi.kind !== 'lottery') out.push(miss('expired'), ...next());
         break;
 
       case 'turn-end':
         owed = 0;
-        if (riichi && riichi.kind === 'test') out.push(miss('expired'));
+        waiting = null;
+        damage.clear();
+        if (riichi && riichi.kind !== 'lottery') out.push(miss('expired'));
         if (!riichi) {
           domain = 'closed';
           stage = freshStage();
@@ -409,10 +512,19 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
     return out;
   }
 
-  // A won lottery riichi plays for a few seconds, then lands the jackpot.
+  // A riichi of the lottery plays for a few seconds, then shows its number.
   function resolve(id) {
     if (!riichi || riichi.token !== id || domain !== 'open') return [];
-    return [jackpot()];
+    if (riichi.hit) return [jackpot()];
+    const out = [miss('lottery'), ...next()];
+    // The turn ended meanwhile: nothing holds the domain any more.
+    if (!turnActive && !riichi) {
+      domain = 'closed';
+      stage = freshStage();
+      stats.renchan = 0;
+      out.push(event('collapse'));
+    }
+    return out;
   }
 
   // Called about once a second: ends the 4:11 round.
@@ -435,14 +547,19 @@ function createGame({ random = Math.random, now = Date.now, pickSymbol, saved = 
       turnActive = active;
       return e;
     },
+    // The result of tests that have no riichi on screen.
+    report(signal) {
+      last = { label: signal.label, session: signal.session };
+      return event('result', { detail: signal.detail, tests: { passed: signal.passed, summary: signal.summary || null }, cut: Boolean(signal.cut) });
+    },
     inRound: () => domain === 'round',
     resolve,
     tick,
     stats: () => ({ ...stats }),
     snapshot: () => event('hello'),
-    saved: () => ({ stats: { ...stats }, mode, jitanLeft }),
+    saved: () => ({ stats: { ...stats }, mode, jitanLeft, ...(carried ? { carried } : {}) }),
     riichiKind: () => (riichi ? riichi.kind : null),
   };
 }
 
-module.exports = { createGame, SCENARIOS, ROUND_MS, ODDS, SYMBOLS, KAKUHEN_RATE, JITAN_SPINS };
+module.exports = { createGame, SCENARIOS, ROUND_MS, ODDS, SYMBOLS, KAKUHEN_RATE, JITAN_SPINS, scenarioWeights };

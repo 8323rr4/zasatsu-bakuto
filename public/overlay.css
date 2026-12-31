@@ -1814,3 +1814,22 @@ body.layout-mini .calls .why { justify-self: start; }
 .conv[data-state="error"] .st { color: #ff9a9a; }
 .conv[data-state="error"] .dot { box-shadow: 0 0 0 2px #ff5a5a; }
 .conv[data-state="background"] .st { color: #c9b6ff; }
+
+/* Damage, and the replay that undoes it (疑似連, ch. 187) */
+#machine.hurt { border-color: #ff5a5a; box-shadow: 0 0 0 2px #ff5a5a, 0 14px 40px rgba(0, 0, 0, .5); }
+#machine.hurt .lcd::after {
+  content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; border-radius: 12px;
+  background:
+    linear-gradient(74deg, transparent 49.2%, rgba(255,255,255,.85) 49.6%, transparent 50.2%),
+    linear-gradient(121deg, transparent 39.4%, rgba(255,255,255,.7) 39.7%, transparent 40.2%),
+    linear-gradient(18deg, transparent 58.6%, rgba(255,255,255,.6) 58.9%, transparent 59.3%),
+    radial-gradient(circle at 50% 50%, rgba(255, 60, 60, .38), transparent 70%);
+}
+.lcd.rewind .reels, .lcd.rewind .scene.stage { animation: rewind .52s steps(9) both; }
+.lcd.rewind::after {
+  content: '\25C0\25C0'; position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; pointer-events: none;
+  font: 30px/1 var(--font-sfx); color: #fff; text-shadow: 0 0 10px #a35bff;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 2px, transparent 2px 6px);
+}
+@keyframes rewind { 0% { transform: translateX(0); filter: none; } 50% { filter: invert(1) hue-rotate(180deg); } 100% { transform: translateX(-6px); filter: none; } }
+body.reduce .lcd.rewind .reels, body.reduce .lcd.rewind .scene.stage { animation: none; }

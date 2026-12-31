@@ -18,7 +18,7 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
 
   function track(events, session) {
     for (const e of events) {
-      if (e.type === 'riichi' && e.riichiKind === 'test') riichiOwner = session.id;
+      if (e.type === 'riichi') riichiOwner = e.riichiKind === 'lottery' ? null : session.id;
       if (e.type === 'jackpot' || e.type === 'miss') riichiOwner = null;
     }
     return events;
@@ -26,7 +26,7 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
 
   function handle(signal) {
     const session = sessions.note(signal);
-    const owned = riichiOwner !== null && game.riichiKind() === 'test';
+    const owned = riichiOwner !== null && game.riichiKind() !== 'lottery';
     const out = [];
     if (session.repeat || signal.kind === 'idle') return { session, events: out };
     if (TURN_OVER.has(signal.kind)) {
@@ -39,15 +39,25 @@ function createMachine({ game = createGame(), sessions = createSessions() } = {}
       return { session, events: out };
     }
     switch (signal.kind) {
+      case 'check-start':
       case 'test-start':
         if (owned && riichiOwner !== session.id) {
-          out.push(...game.handle({ ...signal, kind: 'tool-done', tool: 'Bash' }));
+          out.push(...game.handle({ ...signal, kind: 'tool-done', tool: 'Bash', key: null }));
           return { session, events: out };
         }
         break;
       case 'test-end':
-        if (!game.inRound() && (!owned || riichiOwner !== session.id)) {
-          out.push(...game.handle({ ...signal, kind: 'tool-start' }));
+        // Tests that play no riichi of their own still say how they went.
+        if (!game.inRound() && owned && riichiOwner !== session.id) {
+          out.push(game.report(signal));
+          return { session, events: out };
+        }
+        break;
+      case 'tool-done':
+      case 'tool-fail':
+        // Another conversation's build does not decide this one's riichi.
+        if (signal.check && owned && riichiOwner !== session.id) {
+          out.push(...game.handle({ ...signal, check: null }));
           return { session, events: out };
         }
         break;

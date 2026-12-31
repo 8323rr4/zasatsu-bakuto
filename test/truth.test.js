@@ -157,18 +157,12 @@ test('a turn that ends with tasks in the background says how many', () => {
 });
 
 test('during the 4:11 round red tests heal, green ones pay, and both say the result', () => {
-  const values = [];
-  const game = createGame({ random: () => (values.length ? values.shift() : 0.01), pickSymbol: () => 7 });
+  const game = createGame({ random: () => 0.99, pickSymbol: () => 7, saved: { carried: true } });
   const m = createMachine({ game });
   const send = (kind, extra) => m.handle({ session: 'a', label: 'a', kind, ...extra }).events;
   send('turn-start');
-  send('tool-done', { tool: 'Edit' });
-  if (!game.inRound()) {
-    const r = game.snapshot();
-    if (r.domain === 'open' && !game.riichiKind()) send('test-start');
-    if (game.riichiKind() === 'test') send('test-end', { passed: true });
-    else game.resolve(1);
-  }
+  send('test-start');
+  send('test-end', { passed: true });
   assert.ok(game.inRound());
   const red = send('test-end', { passed: false, summary: { passed: 1, failed: 1 } })[0];
   assert.deepEqual([red.type, red.tests.passed], ['heal', false]);

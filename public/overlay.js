@@ -356,6 +356,16 @@
       if (this.file('miss')) return;
       this.tone(520, 0.7, { type: 'sine', vol: 0.09, to: 140, vibrato: [7, 25] });
     },
+    // A blow, then the tape running backwards.
+    hit() {
+      this.hiss(0.1, { vol: 0.14, type: 'lowpass', freq: 700, q: 0.8 });
+      this.tone(110, 0.22, { type: 'square', vol: 0.09, to: 45, filter: 500 });
+    },
+    rewind() {
+      if (this.file('rewind')) return;
+      this.tone(300, 0.45, { type: 'sawtooth', vol: 0.04, to: 1500, vibrato: [34, 60], filter: 2600 });
+      this.hiss(0.45, { vol: 0.05, type: 'bandpass', freq: 2200, q: 2 });
+    },
     heal() {
       if (this.file('heal')) return;
       [523, 784, 1047, 1568].forEach((f, i) => this.tone(f, 0.25, { type: 'sine', vol: 0.05, at: i * 0.06 }));
@@ -539,7 +549,7 @@
   }
 
   // ---------- Machine state ----------
-  const MODES = ['riichi', 'hot', 'win', 'miss', 'attention', 'done', 'heal', 'expanding'];
+  const MODES = ['riichi', 'hot', 'win', 'miss', 'attention', 'done', 'heal', 'expanding', 'hurt'];
   let cabinet = null;
   let currentMode = 'normal';
   let riichiOn = false;
@@ -1203,7 +1213,7 @@
       const { kind, color } = e.indicator;
       setCabinet(null, e.stage.guaranteed ? 'kakuteiShort' : '');
       // 先読み: a hot effect lights the screen edge before anything else.
-      if ((color === 'gold' || color === 'rainbow') && !e.indicator.failed) {
+      if (color === 'gold' || color === 'rainbow') {
         lcd.dataset.hot = color;
         lcd.classList.remove('hotflash');
         void lcd.offsetWidth;
@@ -1216,27 +1226,63 @@
         doors.classList.add('slam');
         sound.door(color);
         await sleep(560);
-      } else if (kind === 'ball') {
-        sound.ball(color);
-      } else if (e.indicator.failed) {
-        showPop('reset', 'consecFail');
-        sound.miss();
       } else {
-        const x = e.stage.consecutive + 1;
-        showPop('consec', 'consec', { n: x });
-        sound.consec(x);
+        sound.ball(color);
       }
       applyStage(e.stage);
       await spinAll(e.reels);
-      if (COLOR_CALL[color] && !e.indicator.failed) say(COLOR_CALL[color]);
+      if (COLOR_CALL[color]) say(COLOR_CALL[color]);
       if (e.jitanEnded) showPop('close', 'jitanEnd');
-      if (kind === 'consecutive' && !e.indicator.failed && e.stage.consecutive === 3) {
+    },
+
+    // Something failed: the machine takes the blow, until the agent does it again.
+    async damage() {
+      if (riichiOn) return;
+      setCabinet('hurt', 'damage');
+      sound.hit();
+      await sleep(700);
+    },
+
+    // 疑似連: the sequence runs backwards, the damage comes undone, and it
+    // plays again (ch. 187). When the replay does not hold, only the ×N goes.
+    async replay(e) {
+      if (riichiOn) return;
+      machine.classList.remove(...MODES);
+      if (e.indicator.failed) {
+        applyStage(e.stage);
+        showPop('reset', 'consecFail');
+        sound.miss();
+        await sleep(900);
+        return;
+      }
+      const x = e.stage.consecutive + 1;
+      lcd.classList.remove('rewind');
+      void lcd.offsetWidth;
+      lcd.classList.add('rewind');
+      sound.rewind();
+      await sleep(520);
+      lcd.classList.remove('rewind');
+      applyStage(e.stage);
+      showPop('consec', 'consec', { n: x });
+      sound.consec(x);
+      say('consecUndone');
+      await spinAll(e.reels);
+      if (e.stage.consecutive === 3) {
         showPop('kakutei', 'consec4');
         sound.kakutei();
         sound.say('確定');
         say('consec4Banner');
         await sleep(1000);
       }
+    },
+
+    // Tests that had no riichi on screen still say how they went.
+    async result(e) {
+      if (riichiOn) return;
+      const { passed } = e.tests;
+      setCabinet(passed === false ? 'miss' : null, e.cut ? 'testsCut' : passed ? 'testsGreen' : passed === false ? 'testsRedOnly' : 'testsUnknownOnly');
+      if (passed) sound.done();
+      await sleep(1500);
     },
 
     async hold(e) {
@@ -1255,7 +1301,7 @@
       startSpin(reels[2], 'slow');
       riichiOn = true;
       const hot = e.scenario.stars === 3 || ups.yume || ups.amanokawa;
-      setCabinet(hot ? 'riichi hot' : 'riichi', e.riichiKind === 'lottery' ? 'riichiLottery' : 'riichi');
+      setCabinet(hot ? 'riichi hot' : 'riichi', e.riichiKind === 'lottery' ? 'riichiLottery' : e.riichiKind === 'check' ? 'riichiCheck' : 'riichi');
       sound.say('リーチ');
       startTension();
       if (ups.yume) showPop('yume', 'yume');
@@ -1301,13 +1347,17 @@
       await resolveRiichi(e, false);
       sound.miss();
       // Green tests that lose the draw must never read as red tests.
-      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp', cut: 'testsCut' }[e.reason] || 'miss';
+      const reason = { 'tests-red': 'testsRed', 'tests-green': 'testsGreenMiss', unknown: 'testsUnknown', expired: 'timeUp', cut: e.riichiKind === 'check' ? 'timeUp' : 'testsCut', lottery: 'missLottery', 'check-red': 'checkRed', 'check-green': 'checkGreenMiss' }[e.reason] || 'miss';
       setCabinet('miss', reason);
-      await sleep(1600);
+      await sleep(e.reason === 'lottery' ? 900 : 1600);
       setScene('stage');
       applyStage(e.stage);
-      showPop('reset', 'reset');
-      await sleep(700);
+      if (e.stage.carried) {
+        // Confirmed means confirmed: the jackpot waits for green.
+        showPop('kakutei', 'carried');
+        sound.kakutei();
+      } else showPop('reset', 'reset');
+      await sleep(e.stage.carried ? 1600 : 700);
     },
 
     async heal(e) {

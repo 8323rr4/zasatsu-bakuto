@@ -68,7 +68,7 @@ test('one test riichi at a time; tests from another conversation are reserve bal
   m.handle(sig('a', 'tool-done', { tool: 'Edit' }));
   assert.ok(types(m.handle(sig('a', 'test-start')).events).includes('riichi'));
   assert.deepEqual(types(m.handle(sig('b', 'test-start')).events), ['hold']);
-  assert.deepEqual(types(m.handle(sig('b', 'test-end', { passed: false })).events), ['status'], "b's result does not decide a's riichi");
+  assert.deepEqual(types(m.handle(sig('b', 'test-end', { passed: false })).events), ['result'], "b's result does not decide a's riichi");
   assert.ok(types(m.handle(sig('a', 'test-end', { passed: false })).events).includes('miss'));
 });
 
