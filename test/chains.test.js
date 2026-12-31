@@ -43,6 +43,14 @@ function dice(seed) {
     return s / 4294967296;
   };
 }
+const LAST = [
+  ['cargo build', 'build', '    Finished dev [unoptimized] target(s) in 0.1s\n', 'error: could not compile `shop` (bin "shop") due to 1 previous error\n'],
+  ['cargo test', 'test', 'running 4 tests\ntest result: ok. 4 passed; 0 failed; 0 ignored\n', 'error: could not compile `shop` (test "a") due to 1 previous error\n'],
+  ['npx next build', 'build', ' ✓ Compiled successfully\n', ' ✓ Compiled successfully\n> Build error occurred\n'],
+  ['npm run lint -- --max-warnings 0', 'lint', npm('lint', 'eslint .', ''), npm('lint', 'eslint .', `${ESLINT_OK}\nESLint found too many warnings (maximum: 0).\n`)],
+  ['npm test -- --coverage', 'test', npm('test', 'jest', JEST_OK), npm('test', 'jest', `${JEST_OK}Jest: "global" coverage threshold for lines (90%) not met: 80%\n`)],
+];
+const ALL = [...STEPS, ...LAST];
 const TAILS = ['', '', '', ' 2>&1 | tail -40', ' || true', '; echo done'];
 
 test('whatever is chained, nothing false is said, and a green line leaves no red behind', () => {
@@ -50,18 +58,20 @@ test('whatever is chained, nothing false is said, and a green line leaves no red
   const pick = (list) => list[Math.floor(random() * list.length)];
   let known = 0;
   let judged = 0;
-  for (let round = 0; round < 4000; round++) {
+  for (let round = 0; round < 6000; round++) {
     const count = 1 + Math.floor(random() * 3);
     const steps = [];
     while (steps.length < count) {
-      const step = pick(STEPS);
+      const step = pick(ALL);
       if (!steps.includes(step)) steps.push(step);
     }
     const tail = pick(TAILS);
     const command = steps.map((s) => s[0]).join(' && ') + tail;
     const breaks = random() < 0.6 ? Math.floor(random() * count) : -1;
+    // Now and then a step breaks without a word of it in what it prints.
+    const mute = !tail && random() < 0.2 && !/commit/.test((steps[breaks] || [''])[0]);
     const run = (at) => {
-      const text = steps.slice(0, at < 0 ? count : at + 1).map((s, i) => s[i === at ? 3 : 2]).join('') + (/echo/.test(tail) ? 'done\n' : '');
+      const text = steps.slice(0, at < 0 ? count : at + 1).map((s, i) => s[i === at && !mute ? 3 : 2]).join('') + (/echo/.test(tail) ? 'done\n' : '');
       const failed = at >= 0 && !tail;
       const base = { session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } };
       return classify(failed ? { ...base, hook_event_name: 'PostToolUseFailure', error: `Exit code 1\n${text}` } : { ...base, hook_event_name: 'PostToolUse', tool_response: { stdout: text, stderr: '' } });
@@ -100,5 +110,5 @@ test('whatever is chained, nothing false is said, and a green line leaves no red
     assert.ok(!line.lastTest || line.lastTest.passed !== false, `tests left behind: ${why}`);
     assert.equal(feats.note(again).fixed, Boolean(said.red), `fixed: ${why}`);
   }
-  assert.ok(known / judged > 0.75, `it knows most of the time: ${(100 * known / judged).toFixed(0)}%`);
+  assert.ok(known / judged > 0.7, `it knows most of the time: ${(100 * known / judged).toFixed(0)}%`);
 });

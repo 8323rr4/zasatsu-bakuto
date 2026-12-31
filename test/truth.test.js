@@ -286,6 +286,26 @@ test('in a chain of checks, the one that broke gets the blame', () => {
   assert.deepEqual([lint.passed, lint.check], [null, { type: 'lint', passed: false }], 'the tests never ran');
 });
 
+test('PowerShell chains without &&, and `set -e` scripts, stop at the first failure too', () => {
+  const tests = '\n> shop@1.0.0 test\n> jest\n\nFAIL a.test.js\nTests:  1 failed, 1 total';
+  const build = '\n> shop@1.0.0 build\n> vite build\n\nerror during build:\nx';
+  assert.equal(broke('npm run build; if ($?) { npm test }', `Exit code 1\n\n> shop@1.0.0 build\n> vite build\n${tests}`).passed, false);
+  for (const line of ['npm run build; if ($?) { npm test }', 'npm run build; if ($LASTEXITCODE -ne 0) { exit 1 }; npm test', 'set -e\nnpm run build\nnpm test']) {
+    const s = broke(line, `Exit code 1\n${build}`);
+    assert.deepEqual([s.passed, s.check], [null, { type: 'build', passed: false }], line);
+  }
+});
+
+test('a script that is not there, a long output cut in the middle and scripts inside scripts blame nobody else', () => {
+  const lint = '\n> shop@1.0.0 lint\n> eslint .\n\n';
+  const missing = broke('npm run lint && npm test', `Exit code 1\n${lint}npm error Missing script: "test"`);
+  assert.deepEqual([missing.passed, missing.check, missing.greens.map((g) => g.key)], [null, undefined, ['lint']]);
+  assert.equal(broke('npm run lint && npm test', `Exit code 1\n${lint}... [51234 characters truncated] ...\nTests: 1 failed, 11 passed, 12 total`).passed, false);
+  assert.equal(broke('npm run lint && npm test', `Exit code 1\n${lint}... [51234 characters truncated] ...\nbye`).check, undefined);
+  const nested = broke('npm test && npm run build', 'Exit code 1\n\n> shop@1.0.0 test\n> npm run build && jest\n\n\n> shop@1.0.0 build\n> vite build\n\nbuilt in 1s\nTests: 1 failed, 11 passed, 12 total');
+  assert.deepEqual([nested.passed, nested.check], [false, undefined]);
+});
+
 test('questions stay while a subagent works; an answer given on the machine shows at once', () => {
   const s = createSessions();
   const note = (event, extra) => s.note(classify(hook(event, extra)));
@@ -334,6 +354,11 @@ test('what broke leaves the line once it works again, however it was typed', () 
     ['npm run test:e2e', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', 'npm test', 'Tests: 4 passed, 4 total', false],
     ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npx prettier --check .', '', false],
     ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npm run lint && npm test', 'Tests: 4 passed, 4 total', true],
+    ['npm run lint', 'Exit code 1\n  1:1  error  no x', 'npm run lint:fix', '', true],
+    ['npm run lint', 'Exit code 1\n/p/src/a.js\n  1:1  error  no x', 'npx eslint src --fix', '', true],
+    ['npm run lint', 'Exit code 1\n/p/web/a.js\n  1:1  error  no x', 'npx eslint src --fix', '', false],
+    ['npx tsc --noEmit', 'Exit code 2\na.ts(1,1): error TS1005: x', 'npx tsc --noEmit -p tsconfig.json', '', true],
+    ['npm run build; if ($?) { npm test }', 'Exit code 1\n\n> shop@1.0.0 build\n> vite build\n\nbuilt in 1s\n\n> shop@1.0.0 test\n> jest\n\nFAIL a.test.js\n● a › b\nTests: 1 failed, 1 total', 'npm test', 'Tests: 1 passed, 1 total', true],
     ['npm test -- -t "adds an item"', 'Exit code 1\n● a › b\nTests: 1 failed, 1 total', "npm test -- -t 'adds an item'", '1 passed', true],
   ];
   for (const [red, redText, green, greenText, over] of pairs) {

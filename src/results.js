@@ -88,6 +88,8 @@ const SUMMARY_LINE = new RegExp(String.raw`^[\s=>│|✓✔✗✖×●•-]*(?:(
 const TEST_FAILED = [
   /^\s*Test suite failed to run/m,
   /^\s*(--- )?FAIL(ED)?\b(?!\s+to\b)/m,
+  /\bcoverage threshold\b.*\bnot met\b/, // jest
+  /^ERROR: Coverage for\b/m, // vitest
   /^\s*Errors\s+[1-9]\d* errors?\s*$/m, // vitest: thrown outside any test
   /^\s*Failed!\s/m,
   /\bBUILD FAIL(URE|ED)\b/,
@@ -124,6 +126,8 @@ const CHECK_FAILED = [
   /^\s*ERROR\s+run failed\b/m, // turbo
   /^\s*Failed:\s+\S+#\S+/m,
   /\berror TS\d+:/,
+  /\bBuild error occurred\b/, // next
+  /\btoo many warnings\b/, // eslint --max-warnings
   /\bFound [1-9]\d* errors?\b/i,
   /✖ \d+ problems? \((?!0 errors)/,
   /^\s*\d+:\d+\s+error\s/m,

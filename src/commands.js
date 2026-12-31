@@ -43,6 +43,9 @@ function bare(command) {
 function commandsIn(line, quotes = null) {
   const hide = (m) => (quotes ? `"§${quotes.push(m.slice(1, -1)) - 1}"` : '""');
   const text = String(line)
+    // PowerShell 5 has no &&: `npm run build; if ($?) { npm test }`
+    .replace(/;?\s*if\s*\(\s*\$\?\s*\)\s*\{([^{}]*)\}/gi, ' && $1')
+    .replace(/;?\s*if\s*\(\s*(?:\$LASTEXITCODE\s+-ne\s+0|-not\s+\$\?|!\s*\$\?)\s*\)\s*\{[^{}]*\b(?:exit|return|throw)\b[^{}]*\}\s*(?:;|\n|$)/gi, ' && ')
     .replace(/\\\r?\n/g, ' ')
     .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2\b/g, '') // here-documents are text, not commands
     .replace(/@"[\s\S]*?\n"@|@'[\s\S]*?\n'@/g, '""')
@@ -134,7 +137,8 @@ const familyOf = (command) => {
 };
 const NAMES = /^(?:-t|-k|-g|-m|-run|--run|--grep|--test-name-pattern|--testNamePattern)$/;
 const PLACES = /^(?:--filter|--workspace|-w|--tests|-Dtest|--project|-p|--package|--testPathPatterns?|--prefix)$/;
-const VALUED = /^(?:--reporter|--config|-c|--format|-f|--timeout|--output-?file|-o|--max-?workers|--max-warnings|-n|--mode|--shard|--retries|--testTimeout|--cache-location|--cov|--cov-report|--tag)$/i;
+const VALUED = /^(?:--reporter|--config|-c|--format|-f|--timeout|--output-?file|-o|--max-?workers|--max-warnings|-n|--mode|--shard|--retries|--testTimeout|--cache-location|--cov|--cov-report|--tag|--ext|--tb|--maxfail|-D|-W)$/i;
+const SAME = /^(?:fix|cov|coverage|ci|all|once|run|watch|check|strict|prod|production|dev|quiet|verbose)$/i; // lint:fix is lint
 const APART = /e2e|integration|playwright|cypress|smoke|visual/i; // suites "npm test" rarely runs
 function scopeOf(command, kind, quotes, dir) {
   const re = kind === 'test' ? TEST : CHECKS.find(([k]) => k === kind)[1];
@@ -143,7 +147,7 @@ function scopeOf(command, kind, quotes, dir) {
   const files = [];
   const names = [];
   const part = tool.match(/(?:^|\s)[\w-]+:([\w:-]+)$/) || tool.match(/(?:^|\s)(e2e)$/);
-  const suite = part ? part[1] : /^(?:playwright|cypress)\b/.test(tool) ? 'e2e' : null;
+  const suite = part && !SAME.test(part[1]) ? part[1] : /^(?:playwright|cypress)\b/.test(tool) ? 'e2e' : null;
   for (const m of tool.matchAll(/(?:--(?:prefix|filter|workspace|cwd|dir)(?:=|\s+)|\s-[wCF]\s+|\bworkspace\s+)(\S+)/g)) files.push(m[1]);
   for (const m of command.matchAll(/(?:^|\s):([\w:-]+):\w+/g)) files.push(m[1]); // gradle :app:test
   const words = (/\b(?:mvnw?|gradlew?)\b/.test(tool) ? command : command.slice(tool.length)).split(/\s+/).filter((w) => w && !(tool.includes(w) && /\b(?:mvnw?|gradlew?)\b/.test(tool) && !/^-/.test(w)));
@@ -158,7 +162,7 @@ function scopeOf(command, kind, quotes, dir) {
     family: familyOf(command),
     suite,
     dir,
-    files: files.map((w) => tidy(unquote(w))).filter((w) => w && !/^\.*$/.test(w)),
+    files: files.map((w) => tidy(unquote(w))).filter((w) => w && !/^(?:\.*|tsconfig\.json)$/.test(w)),
     names: names.map(unquote).filter(Boolean),
   };
 }
@@ -167,7 +171,9 @@ const tidy = (file) => file.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/
 // Test files that a red run named: then those are the ones that broke, even
 // if all of them ran.
 const FAILED_FILE = /^\s*(?:FAIL|FAILED|❯|×|\d+\) \[[^\]]+\] ›)\s+([\w./\\@-]+\.(?:[cm]?[jt]sx?|py|php|rb))\b/gm;
-const failedFiles = (text) => [...new Set([...text.matchAll(FAILED_FILE)].map((m) => tidy(m[1])))];
+// eslint names the file on a line above its problems, tsc before each error.
+const CHECKED_FILE = /^(\S+\.\w+)(?=\r?\n(?:\s+\d+:\d+\s+warning.*\r?\n)*\s+\d+:\d+\s+error\s)|^(\S+\.\w+)(?=\(\d+,\d+\): error TS)/gm;
+const failedFiles = (text) => [...new Set([...text.matchAll(FAILED_FILE), ...text.matchAll(CHECKED_FILE)].map((m) => tidy(m[1] || m[2])))];
 
 // "web" and "/home/me/shop/web" are the same folder, as far as anyone can tell.
 const endsIn = (long, short) => long === short || long.endsWith(`/${short}`);
@@ -203,17 +209,18 @@ function readCommand(line) {
   if (typeof line !== 'string' || !line.trim()) return null;
   const quotes = [];
   const commands = commandsIn(line, quotes);
+  // With `set -e` a line that fails stops the script, as && does.
+  if (/\bset\s+-\w*e/.test(line)) for (const c of commands) if (c.then === ';') c.then = '&&';
   const kinds = commands.map(({ command }) => kindOf(command));
   let at = kinds.indexOf('test');
   if (at < 0) at = kinds.findIndex(Boolean);
   if (at < 0) return null;
   const pipefail = /\bset\s+-\w*o\s+pipefail\b/.test(line);
-  const errexit = /\bset\s+-\w*e/.test(line);
   let masked = false;
   for (let i = at; i < commands.length - 1; i++) {
     const { then } = commands[i];
     if (then === '&&') continue;
-    if ((then === '|' && pipefail) || (then === ';' && errexit)) continue;
+    if (then === '|' && pipefail) continue;
     masked = true;
   }
   if (commands[commands.length - 1].then === '&') masked = true;

@@ -106,13 +106,15 @@ function cutShort(payload, text) {
 // build also shows type errors, and a test run also shows what did not compile.
 const GO_ERROR = /^\S+\.go:\d+:\d+: /m;
 const BROKE = [
-  [(s) => s.kind === 'test', (text, tests) => Boolean(tests && tests.failed) || /^\s*(?:--- )?FAIL(?:ED)?\b(?!\s+to\b)|^not ok\b|\btest result: FAILED|^\s*Test suite failed to run|^\s*Errors\s+[1-9]\d* errors?\s*$/m.test(text)],
+  [(s) => s.kind === 'test', (text, tests) => Boolean(tests && tests.failed) || /^\s*(?:--- )?FAIL(?:ED)?\b(?!\s+to\b)|^not ok\b|\btest result: FAILED|^\s*Test suite failed to run|^\s*Errors\s+[1-9]\d* errors?\s*$|\bcoverage threshold\b.*\bnot met\b|^ERROR: Coverage for\b/m.test(text)],
   [(s) => /^git\s.*\bpush\b/.test(s.command), (text) => /^error: failed to push|^\s*! \[(?:remote )?rejected\]/m.test(text)],
   [(s) => /^git\s.*\bcommit\b/.test(s.command), (text) => /^(?:nothing (?:added )?to commit|no changes added to commit)/m.test(text)],
-  [(s) => s.kind === 'build' && !/^go\s/.test(s.command), (text) => /\berror during build\b|(?<!\[)\bBuild failed\b|\bFailed to compile\b|\bCompilation failed\b|\berror: could not compile\b|: error (?:CS|MSB|FS)\d+|\bERROR in \S|^\s*(?:Error occurred prerendering page|Export encountered)/im.test(text)],
+  // Any of cargo's commands compiles first.
+  [(s) => /^cargo\s/.test(s.command), (text) => /^error: could not compile\b/m.test(text)],
+  [(s) => s.kind === 'build' && !/^go\s/.test(s.command), (text) => /\berror during build\b|(?<!\[)\bBuild failed\b|\bFailed to compile\b|\bCompilation failed\b|\bBuild error occurred\b|: error (?:CS|MSB|FS)\d+|\bERROR in \S|^\s*(?:Error occurred prerendering page|Export encountered)/im.test(text)],
   [(s) => /^(?:go\s+(?:build|vet)|golangci-lint)\b/.test(s.command), (text) => GO_ERROR.test(text)],
   [(s) => s.kind === 'types', (text) => /\berror TS\d+|\bTS\d{4,}:|^Found \d+ errors? in \d+ files?|^\S+\.pyi?:\d+: error:/m.test(text)],
-  [(s) => s.kind === 'lint' && !/^(?:go|golangci-lint)\b/.test(s.command), (text) => /✖ \d+ problems? \((?!0 errors)|^\s*\d+:\d+\s+error\s|^Code style issues found|^Found [1-9]\d* errors?\.?$/m.test(text)],
+  [(s) => s.kind === 'lint' && !/^(?:go|golangci-lint)\b/.test(s.command), (text) => /✖ \d+ problems? \((?!0 errors)|^\s*\d+:\d+\s+error\s|^Code style issues found|\btoo many warnings\b|^Found [1-9]\d* errors?\.?$/m.test(text)],
 ];
 const WORKED = {
   test: (text, tests) => (tests ? tests.passed > 0 && !tests.failed : /^ok\s+\S+/m.test(text)),
@@ -134,7 +136,10 @@ function howFar(steps, text, failed) {
   let done = 0;
   let end = steps.length;
   const scripts = steps.filter((s) => s.script);
-  const started = (s) => new RegExp(`^> \\S+(?:@\\S+)? ${s.script.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'm').test(text);
+  const started = (s) => {
+    const seen = text.match(new RegExp(`^> \\S+(?:@\\S+)? ${s.script.replace(/[^\w:-]/g, '\\$&')}(?:\\s|$)`, 'gm')) || [];
+    return seen.length > scripts.slice(0, scripts.indexOf(s)).filter((other) => other.script === s.script).length;
+  };
   if (scripts.length && started(scripts[0])) {
     for (const s of scripts) {
       if (started(s)) done = steps.indexOf(s);
@@ -144,17 +149,24 @@ function howFar(steps, text, failed) {
       }
     }
   }
+  const missing = text.match(/Missing script: "?([\w:-]+)/);
+  if (missing) return { done: Math.max(0, steps.findIndex((s) => s.script === missing[1])), broken: -1 };
+  // Claude Code cuts the middle out of a very long output, names of scripts included.
+  if (text.length > 25000 || /\[\d+ (?:characters|lines) truncated\]/.test(text)) end = steps.length;
   // Which one broke?
   if (failed !== false) {
     for (const [is, sign] of BROKE) {
-      const found = steps.slice(done, end).filter(is);
+      // Failed tests are failed tests, even if their script names a build after them.
+      const found = steps.slice(sign === BROKE[0][1] ? 0 : done).filter(is);
       if (!found.length || !sign(text, tests)) continue;
       const at = found.length === 1 ? steps.indexOf(found[0]) : -1;
       return { done: at < 0 ? done : at, broken: at };
     }
   }
   if (failed === false) return { done: steps.length, broken: -1 };
-  for (const [kind, sign] of Object.entries(WORKED)) if (sign(text, tests)) done = Math.max(done, only(steps, (s) => s.kind === kind) + 1);
+  // "12 passed" and an exit code of 1 may be the coverage: only a line whose
+  // exit code is hidden takes a step at its word.
+  if (failed === null) for (const [kind, sign] of Object.entries(WORKED)) if (sign(text, tests)) done = Math.max(done, only(steps, (s) => s.kind === kind) + 1);
   // A chain stops where it breaks: with one step left, that is the one.
   return { done, broken: failed && end - done === 1 ? done : -1 };
 }
@@ -162,8 +174,11 @@ function howFar(steps, text, failed) {
 // How far a line with a single check got.
 function howFarAlone(run, text, failed) {
   let passed;
-  if (run.kind === 'test') passed = failed ? false : judgeTestOutput(text, !run.masked);
-  else passed = failed ? false : run.masked ? judgeCheckOutput(text, run.kind, run.filtered) : true;
+  // `npm test; exit 1`: that exit code is not about the tests.
+  const said = run.masked ? text.replace(/^Exit code \d+$/m, '') : text;
+  const broke = failed && !run.masked;
+  if (run.kind === 'test') passed = broke ? false : judgeTestOutput(said, !run.masked);
+  else passed = broke ? false : run.masked ? judgeCheckOutput(said, run.kind, run.filtered) : true;
   return { done: passed === true ? 1 : 0, broken: passed === false ? 0 : -1 };
 }
 
