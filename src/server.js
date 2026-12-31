@@ -22,7 +22,7 @@ const DEFAULT_PORT = Number(env('PORT')) || 4111;
 const MAX_BODY = 5 * 1024 * 1024;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CUSTOM_DIR = env('CUSTOM_DIR') || path.join(settings.HOME, 'custom');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const MAX_CONFIG_BODY = 64 * 1024;
 const SOUND_LOG = env('SOUND_LOG') === '1'; // debugging aid, see overlay.js
 const SAVE_DELAY_MS = 1000; // machine.json is written at most once a second

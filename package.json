@@ -27,6 +27,7 @@
     "demo": "node bin/ryoiki.js demo",
     "test": "node --test",
     "icon": "electron scripts/render-icon.js",
+    "fonts": "node scripts/build-fonts.js",
     "page": "node scripts/build-page.js",
     "record-demo": "node scripts/record-demo.js"
   },

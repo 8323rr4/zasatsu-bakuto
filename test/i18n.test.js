@@ -35,7 +35,7 @@ test('every key the overlay uses exists in every language', () => {
   }
   for (const m of src.matchAll(/(?:badge|stage|key|fromKey|toKey): '([a-zA-Z0-9]+)'/g)) keys.add(m[1]);
   for (const m of src.matchAll(/\b(?:red|gold|rainbow): '([a-zA-Z0-9]+)'/g)) keys.add(m[1]);
-  for (const id of Object.keys(SCENARIOS)) keys.add(id).add(`${id}Win`).add(`${id}Lose`);
+  for (const id of Object.keys(SCENARIOS)) for (const part of ['', 1, 2, 3, 'Win', 'Lose']) keys.add(`${id}${part}`);
   assert.ok(keys.size > 40, `found ${keys.size} keys`);
   const i18n = loadI18n('en');
   for (const lang of i18n.LANGS) {
@@ -46,4 +46,11 @@ test('every key the overlay uses exists in every language', () => {
       assert.ok(tr, `missing ${lang} for ${key}`);
     }
   }
+});
+
+test('the bundled fonts hold every character the machine writes', () => {
+  const { charactersUsed } = require('../scripts/build-fonts');
+  const have = new Set(fs.readFileSync(path.join(__dirname, '..', 'public', 'fonts', 'characters.txt'), 'utf8'));
+  const missing = [...charactersUsed()].filter((c) => !have.has(c));
+  assert.deepEqual(missing, [], 'run "npm run fonts"');
 });

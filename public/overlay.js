@@ -7,6 +7,7 @@
   const rand7 = () => 1 + Math.floor(Math.random() * 7);
   const i18n = window.DomainI18n;
   const lines = window.DomainLines;
+  const stories = window.DomainScenes; // the four riichi stories (scenes.js)
 
   const machine = $('machine');
   const lcd = $('lcd');
@@ -34,14 +35,6 @@
 
   // 期待度 from the rule sheet: lit stars out of three.
   const STARS = { 1: '★☆☆', 2: '★★☆', 3: '★★★' };
-  // How each riichi scenario is staged. Win conditions follow the manga;
-  // Seat Struggle's was never shown, so its lines are our own.
-  const SCENES = {
-    transit: { fromKey: 'nameYuki', toKey: 'placeGate', runner: '🏃' },
-    seat: { fromKey: 'nameYuki', toKey: 'placeSeat', runner: '🏃' },
-    potty: { fromKey: 'nameHiro', toKey: 'placeShinYuri', runner: '🚃' },
-    final: { fromKey: 'nameYume', toKey: 'nameYuki', runner: '💗' },
-  };
   const MODE_KEYS = {
     normal: { badge: 'modeNormal', stage: 'stageNormal' },
     increased: { badge: 'modeIncreased', stage: 'stageIncreased' },
@@ -607,7 +600,7 @@
     i18n.put($('tate-tr'), 'expand');
     document.querySelectorAll('.reel').forEach((r) => setSymbol(r, Number(r.dataset.s) || 7));
     i18n.put($('demo-tag'), 'demo');
-    $('rules').textContent = Array.from({ length: 8 }, () => i18n.rulesText()).join('　');
+    $('rules').innerHTML = i18n.rulesHtml();
     const hint = (key) => { const { ja, tr } = i18n.t(key); return tr ? `${ja}\n${tr}` : ja; };
     document.querySelector('.holds').title = hint('holdHint');
     document.querySelector('.consec').title = hint('consecHint');
@@ -625,6 +618,7 @@
     lcd.dataset.scene = scene;
     if (scene !== 'riichi') {
       lcd.classList.remove('playing', 'won', 'lost', 'yume');
+      stories.stop();
       delete lcd.dataset.scenario;
       delete lcd.dataset.stars;
     }
@@ -1096,6 +1090,14 @@
     }, FEVER_MS);
   }
 
+  // The reels give under an effect that hits them.
+  const shot = $('shot');
+  function strike(how) {
+    lcd.classList.remove('struck', 'pressed');
+    void lcd.offsetWidth;
+    lcd.classList.add(how);
+  }
+
   // ---------- Riichi helpers ----------
   function startTension() {
     clearInterval(tensionTimer);
@@ -1155,14 +1157,15 @@
     }
     lcd.classList.remove('playing');
     if (e.scenario.id === 'final') {
-      // The train leaves first; only then do we learn where Yume is (ch. 183).
-      lcd.classList.add('lost');
-      i18n.put($('riichi-result'), 'tease');
-      await sleep(1500);
-      lcd.classList.remove('lost');
+      // The train leaves and the platform looks empty; only then do we
+      // learn where Yume is (ch. 183).
+      stories.end($('story'), 'tease');
+      i18n.put($('riichi-story'), 'finalTease');
+      await sleep(1900);
     }
     lcd.classList.add(won ? 'won' : 'lost');
-    i18n.put($('riichi-result'), `${e.scenario.id}${won ? 'Win' : 'Lose'}`);
+    stories.end($('story'), won ? 'win' : 'lose');
+    i18n.put($('riichi-story'), `${e.scenario.id}${won ? 'Win' : 'Lose'}`);
     startSpin(reels[2], 'fast');
     await sleep(700);
     if (!won) {
@@ -1175,17 +1178,13 @@
   }
 
   function showRiichi(e) {
-    const scene = SCENES[e.scenario.id];
     lcd.classList.remove('won', 'lost');
     lcd.classList.toggle('yume', Boolean(e.chanceUps && e.chanceUps.yume));
     lcd.dataset.scenario = e.scenario.id;
     lcd.dataset.stars = String(e.scenario.stars);
     i18n.put($('riichi-jp'), e.scenario.id);
     i18n.put($('riichi-stars'), 'expectationStars', { stars: STARS[e.scenario.stars] });
-    i18n.put($('track-from'), scene.fromKey);
-    i18n.put($('track-to'), scene.toKey);
-    $('runner').textContent = scene.runner;
-    $('riichi-result').innerHTML = '';
+    stories.play($('story'), e.scenario.id, (key) => i18n.put($('riichi-story'), key));
     setScene('riichi');
     lcd.classList.add('playing');
   }
@@ -1202,7 +1201,7 @@
     void intro.offsetWidth;
     intro.classList.add('on');
     sound.expand();
-    await sleep(3250);
+    await sleep(3870);
   }
 
   // ---------- Event handlers ----------
@@ -1239,10 +1238,18 @@
         doors.classList.remove('slam');
         void doors.offsetWidth;
         doors.classList.add('slam');
+        strike('pressed');
         sound.door(color);
         await sleep(560);
       } else {
+        // Effects are attacks (ch. 182): the ball flies in and bounces off.
+        shot.dataset.color = color;
+        shot.classList.remove('fly');
+        void shot.offsetWidth;
+        shot.classList.add('fly');
+        strike('struck');
         sound.ball(color);
+        await sleep(reduced() ? 0 : 420);
       }
       applyStage(e.stage);
       await spinAll(e.reels);

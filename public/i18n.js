@@ -131,15 +131,27 @@
     seat: ['座席争奪通勤リーチ', { en: 'Seat Struggle Riichi', pt: 'Riichi da Disputa pelo Assento' }],
     potty: ['うっかり特快便意我慢リーチ', { en: 'Potty Emergency Riichi', pt: 'Riichi da Emergência no Banheiro' }],
     final: ['華金終電リーチ', { en: 'Friday Night Final Train Riichi', pt: 'Riichi do Último Trem de Sexta' }],
+    transit1: ['夕輝、寝坊して改札へ!', { en: 'Yuki overslept and runs for the gate', pt: 'Yuki perdeu a hora e corre para a catraca' }],
+    transit2: ['出社時刻まであとわずか!', { en: 'Work starts any minute now!', pt: 'O expediente já vai começar!' }],
+    transit3: ['カードをタッチ… 通れるか!?', { en: 'The card touches the gate… will it open?', pt: 'O cartão encosta na catraca… vai abrir?' }],
+    seat1: ['朝の満員電車、空席がひとつ!', { en: 'A packed morning train, and one free seat', pt: 'Trem lotado de manhã, e um assento vago' }],
+    seat2: ['ライバルも気づいた!', { en: 'Someone else saw it too!', pt: 'Outra pessoa também viu!' }],
+    seat3: ['座るのはどっちだ!?', { en: 'Who gets to sit?', pt: 'Quem vai conseguir sentar?' }],
+    potty1: ['空、うっかり特快に乗車…', { en: 'Hiro got on the rapid by mistake…', pt: 'Hiro entrou no trem rápido sem querer…' }],
+    potty2: ['次の停車駅は、まだ先!', { en: 'It does not stop any time soon!', pt: 'E ele demora para parar!' }],
+    potty3: ['新百合ヶ丘まで持つか!?', { en: 'Can Hiro hold on until Shin-Yurigaoka?', pt: 'Hiro aguenta até Shin-Yurigaoka?' }],
+    final1: ['金曜の夜、向かいのホームに夢', { en: 'Friday night: Yume is on the other platform', pt: 'Sexta à noite: Yume está na outra plataforma' }],
+    final2: ['終電が入線…', { en: 'The last train is coming in…', pt: 'O último trem está chegando…' }],
+    final3: ['夢は乗るのか、残るのか!?', { en: 'Does she get on, or stay?', pt: 'Ela embarca ou fica?' }],
+    finalTease: ['電車が出る… 夢の姿はない', { en: 'The train leaves… and she is nowhere to be seen', pt: 'O trem parte… e ela não está lá' }],
     transitWin: ['夕輝、改札を通過! 定時に出社!', { en: 'Yuki made it through the gate on time!', pt: 'Yuki passou pela catraca a tempo!' }],
-    transitLose: ['残高不足… 夕輝、遅刻確定', { en: 'Card declined… Yuki is late for work.', pt: 'Saldo insuficiente… Yuki vai se atrasar.' }],
+    transitLose: ['通れず… 夕輝、遅刻確定', { en: 'It stays shut… Yuki is late for work.', pt: 'Não abriu… Yuki vai se atrasar.' }],
     seatWin: ['夕輝、座席ゲット!', { en: 'Yuki got the last seat!', pt: 'Yuki pegou o último assento!' }],
     seatLose: ['座席を取られた…', { en: 'Someone else took the seat…', pt: 'Pegaram o assento…' }],
     pottyWin: ['空、新百合ヶ丘まで間に合った!', { en: 'Hiro reached Shin-Yurigaoka in time!', pt: 'Hiro chegou a Shin-Yurigaoka a tempo!' }],
     pottyLose: ['空、間に合わず…', { en: 'Hiro did not make it…', pt: 'Hiro não aguentou…' }],
     finalWin: ['夢は終電に乗らなかった!', { en: 'Yume did not board the final train!', pt: 'Yume não embarcou no último trem!' }],
     finalLose: ['夢は終電に乗ってしまった…', { en: 'Yume boarded the final train…', pt: 'Yume embarcou no último trem…' }],
-    tease: ['……', { en: '…', pt: '…' }],
     colorGreen: ['緑', { en: 'Green', pt: 'Verde' }],
     colorRed: ['赤', { en: 'Red', pt: 'Vermelho' }],
     colorGold: ['金', { en: 'Gold', pt: 'Dourado' }],
@@ -160,12 +172,6 @@
     consecHint: ['疑似連: ×4で確定', { en: 'Pseudo-consecutive: reaching ×4 guarantees the jackpot', pt: 'Pseudo-consecutivo: chegar a ×4 garante o jackpot' }],
     consecChips: ['×4で確定', { en: '×4 = guaranteed', pt: '×4 = garantido' }],
     bestHint: ['今のステージの最高演出', { en: 'Best effect on this stage', pt: 'Melhor efeito deste estágio' }],
-    placeGate: ['改札', { en: 'Ticket gate', pt: 'Catraca' }],
-    placeSeat: ['空席', { en: 'Empty seat', pt: 'Assento vago' }],
-    placeShinYuri: ['新百合ヶ丘', { en: 'Shin-Yurigaoka', pt: 'Shin-Yurigaoka' }],
-    nameYuki: ['夕輝', { en: 'Yuki', pt: 'Yuki' }],
-    nameYume: ['夢', { en: 'Yume', pt: 'Yume' }],
-    nameHiro: ['空', { en: 'Hiro', pt: 'Hiro' }],
     roundSong: ['♪ Admiring You ♪ 自動反転術式 ♪ 不死身 ♪', { en: 'Admiring You · automatic reverse cursed technique · unkillable', pt: 'Admiring You · técnica reversa automática · imortal' }],
     musicStart: ['音楽、スタート!!', { en: 'Music, start!', pt: 'Música, começa!' }],
     demo: ['デモ中', { en: 'Demo', pt: 'Demonstração' }],
@@ -208,21 +214,33 @@
     el.dataset.key = key;
   }
 
-  // The rules dumped into the opponent's head, with translations.
+  // The sure-hit effect: the rules poured into the opponent's head, with far
+  // more than anyone could use in a fight (ch. 183). What a jackpot does is
+  // not among them: Kashimo has to find that out (ch. 186).
   const RULES = [
-    ['「坐殺博徒」は実在のパチンコ台をモデルにした領域だ', { en: 'Idle Death Gamble is a domain modelled on a real pachinko machine', pt: 'Idle Death Gamble é um domínio baseado numa máquina de pachinko real' }],
+    ['「坐殺博徒」は実在のパチンコ台『CR私鉄純愛列車 1/239ver.』をモデルにした領域だ', { en: 'Idle Death Gamble is a domain modelled on a real pachinko machine', pt: 'Idle Death Gamble é um domínio baseado numa máquina de pachinko real' }],
     ['図柄を3つ揃えれば大当たり', { en: 'Line up three symbols for the jackpot', pt: 'Alinhe três símbolos para o jackpot' }],
     ['大当たり確率 約1/239 · 確変突入率 約75%', { en: 'Jackpot about 1/239 · increased probability about 75%', pt: 'Jackpot cerca de 1/239 · probabilidade aumentada ~75%' }],
+    ['原作は通勤電車を舞台にした恋愛漫画', { en: 'The machine comes from a romance manga set on commuter trains', pt: 'A máquina vem de um mangá de romance em trens urbanos' }],
+    ['登場人物は七人: 夕輝・雨矢・夢・空・小百合・涼香・紗夜花', { en: 'Seven characters: Yuki, Aya, Yume, Hiro, Sayuri, Suzuka, Sayaka', pt: 'Sete personagens: Yuki, Aya, Yume, Hiro, Sayuri, Suzuka, Sayaka' }],
+    ['演出: 保留玉 · シャッター · 疑似連', { en: 'Effects: reserve balls, shutter doors, pseudo-consecutive', pt: 'Efeitos: bolas de reserva, portas, pseudo-consecutivo' }],
     ['一回以上演出を発生させたらリーチに発展', { en: 'One effect or more develops into riichi', pt: 'Um efeito ou mais vira riichi' }],
-    ['虹色や4回目はそれだけで大当たりが確定', { en: 'Rainbow, or the 4th time, guarantees the jackpot', pt: 'Arco-íris, ou a 4ª vez, garante o jackpot' }],
+    ['緑 < 赤 < 金 · 虹色や4回目はそれだけで大当たりが確定', { en: 'Green < red < gold · rainbow, or the 4th time, guarantees the jackpot', pt: 'Verde < vermelho < dourado · arco-íris, ou a 4ª vez, garante o jackpot' }],
+    ['交通系ICカードリーチ ★☆☆ · 座席争奪通勤リーチ ★★☆', { en: 'Transit Card Riichi ★☆☆ · Seat Struggle Riichi ★★☆', pt: 'Riichi do Cartão ★☆☆ · Riichi do Assento ★★☆' }],
+    ['うっかり特快便意我慢リーチ ★★☆ · 華金終電リーチ ★★★', { en: 'Potty Emergency Riichi ★★☆ · Final Train Riichi ★★★', pt: 'Riichi do Banheiro ★★☆ · Riichi do Último Trem ★★★' }],
     ['華金終電リーチは期待度80%超え', { en: 'Friday Night Final Train riichi: over 80%', pt: 'Riichi do Último Trem de Sexta: mais de 80%' }],
     ['群予告: 電車以外なら大当たり確定', { en: 'Group notice: anything but trains is guaranteed', pt: 'Aviso em grupo: se não forem trens, é garantido' }],
-    ['大当たり: 呪力無制限 4分11秒', { en: 'Jackpot: unlimited cursed energy for 4:11', pt: 'Jackpot: energia amaldiçoada ilimitada por 4:11' }],
+    ['チャンスアップ: 夢背景 · 天ノ川カットイン', { en: 'Chance up: Yume background, Amanokawa cut-in', pt: 'Chance maior: fundo da Yume, entrada da Amanokawa' }],
+    ['確変は次の大当たりまで · 時短は70回転または30回転', { en: 'Increased odds last until the next jackpot · faster spins, 70 or 30', pt: 'A chance aumentada dura até o próximo jackpot · giros rápidos, 70 ou 30' }],
   ];
-  function rulesText() {
-    return RULES.map(([ja, tr]) => (lang ? `${ja}（${tr[lang]}）` : ja)).join('　');
+  function rulesHtml() {
+    const lines = RULES.map(([ja, tr], i) => {
+      const text = `${esc(ja)}${lang ? ` (${esc(tr[lang])})` : ''}`;
+      return i % 5 === 1 ? `<b>${text}</b>` : text;
+    });
+    return Array.from({ length: 6 }, (_, n) => [...lines.slice(n * 2), ...lines.slice(0, n * 2)].join('　')).join('　');
   }
 
   setLang('auto');
-  window.DomainI18n = { t, put, setLang, rulesText, lang: () => lang, LANGS };
+  window.DomainI18n = { t, put, setLang, rulesHtml, lang: () => lang, LANGS };
 })();

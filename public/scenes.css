@@ -1,0 +1,181 @@
+/* The riichi stories (scenes.js). Every move is a CSS transition between
+   beats, so a story can wait at its last beat for as long as the tests run. */
+.story { position: absolute; inset: 0; }
+.story svg { width: 100%; height: 100%; display: block; }
+.story .who, .story .marker, .story .last, .story .sweat, .story .heart, .story .empty, .story .flap, .story .lamp { transition: transform 2s cubic-bezier(.4, .1, .4, 1), opacity .4s ease, fill .2s ease; }
+.story .body { transform-box: fill-box; transform-origin: 50% 100%; }
+.story .leg, .story .arm { transform-box: fill-box; transform-origin: 50% 0; }
+.story .running .leg { animation: none; }
+
+/* Running legs, for whoever is on the move */
+.story[data-story="transit"]:is([data-beat="1"], [data-beat="2"]) .hero .leg.a,
+.story[data-story="seat"]:is([data-beat="2"], [data-beat="3"]) .leg.a { animation: leg .32s linear infinite alternate; }
+.story[data-story="transit"]:is([data-beat="1"], [data-beat="2"]) .hero .leg.b,
+.story[data-story="seat"]:is([data-beat="2"], [data-beat="3"]) .leg.b { animation: leg .32s linear infinite alternate-reverse; }
+@keyframes leg { from { transform: rotate(-34deg); } to { transform: rotate(34deg); } }
+.story[data-story="transit"]:is([data-beat="1"], [data-beat="2"]) .hero .body { animation: bob .16s ease-in-out infinite alternate; }
+@keyframes bob { to { transform: translateY(-3px) rotate(5deg); } }
+
+/* Transit card: late, running, the card touches the gate… */
+.story[data-story="transit"] .hero { transform: translate(28px, 172px) scale(1.25); }
+.story[data-story="transit"][data-beat="2"] .hero { transform: translate(150px, 172px) scale(1.25); }
+.story[data-story="transit"]:is([data-beat="3"], [data-beat="tease"]) .hero { transform: translate(214px, 172px) scale(1.25); }
+.story[data-story="transit"][data-beat="3"] .arm { animation: tap .7s ease-in-out infinite alternate; }
+@keyframes tap { to { transform: rotate(-58deg); } }
+.story[data-story="transit"][data-beat="3"] .lamp { animation: lamp .7s steps(2) infinite; }
+@keyframes lamp { 50% { fill: #fff; } }
+.story[data-story="transit"] .hand { transform-box: fill-box; transform-origin: 50% 100%; animation: clock 5s linear infinite; }
+@keyframes clock { to { transform: rotate(360deg); } }
+.story[data-story="transit"][data-beat="win"] .hero { transform: translate(332px, 172px) scale(1.25); transition-duration: 1s; }
+.story[data-story="transit"][data-beat="win"] .lamp { fill: #2fd36b; }
+.story[data-story="transit"][data-beat="win"] .flap { transform: translateX(-20px); transition-duration: .2s; }
+.story[data-story="transit"][data-beat="lose"] .hero { transform: translate(206px, 172px) scale(1.25) rotate(-14deg); transition-duration: .25s; }
+.story[data-story="transit"][data-beat="lose"] .lamp { fill: #ff3048; }
+
+/* Seat struggle: both see it, both go for it */
+.story .scenery { animation: ride 7s linear infinite; }
+.story .scenery.fast { animation-duration: 2.4s; }
+@keyframes ride { to { transform: translateX(-260px); } }
+.story .strap { animation: sway 1.3s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+.story[data-story="seat"] .hero { transform: translate(34px, 176px) scale(1.2); }
+.story[data-story="seat"] .rival { transform: translate(318px, 176px) scale(-1.2, 1.2); }
+.story[data-story="seat"][data-beat="1"] .empty { animation: here .6s ease-in-out infinite alternate; }
+@keyframes here { to { opacity: .55; } }
+.story[data-story="seat"][data-beat="2"] .hero { transform: translate(96px, 176px) scale(1.2); }
+.story[data-story="seat"][data-beat="2"] .rival { transform: translate(252px, 176px) scale(-1.2, 1.2); }
+.story[data-story="seat"]:is([data-beat="3"], [data-beat="tease"]) .hero { transform: translate(140px, 174px) scale(1.2); }
+.story[data-story="seat"]:is([data-beat="3"], [data-beat="tease"]) .rival { transform: translate(212px, 174px) scale(-1.2, 1.2); }
+.story[data-story="seat"][data-beat="win"] .hero { transform: translate(176px, 162px) scale(1.2); transition-duration: .3s; }
+.story[data-story="seat"][data-beat="win"] .rival { transform: translate(262px, 176px) scale(1.2); transition-duration: .5s; }
+.story[data-story="seat"][data-beat="lose"] .rival { transform: translate(176px, 162px) scale(-1.2, 1.2); transition-duration: .3s; }
+.story[data-story="seat"][data-beat="lose"] .hero { transform: translate(92px, 176px) scale(1.2) rotate(-12deg); transition-duration: .5s; }
+.story[data-story="seat"]:is([data-beat="win"], [data-beat="lose"]) .empty path { opacity: 0; }
+
+/* Holding on until Shin-Yurigaoka */
+.story[data-story="potty"] .hero { transform: translate(62px, 170px) scale(1.35); }
+.story[data-story="potty"] .sweat { transform: translate(80px, 94px); opacity: 0; }
+.story[data-story="potty"]:is([data-beat="2"], [data-beat="3"]) .sweat { opacity: 1; animation: drip .8s ease-in infinite; }
+@keyframes drip { from { translate: 0 0; } to { translate: 0 16px; opacity: 0; } }
+.story[data-story="potty"][data-beat="1"] .hero .body { animation: shiver .3s linear infinite; }
+.story[data-story="potty"]:is([data-beat="2"], [data-beat="3"]) .hero .body { animation: shiver .1s linear infinite; }
+@keyframes shiver { 50% { transform: translateX(1.6px) rotate(1.5deg); } }
+.story[data-story="potty"] .marker { transform: translate(120px, 0); }
+.story[data-story="potty"][data-beat="2"] .marker { transform: translate(222px, 0); }
+.story[data-story="potty"]:is([data-beat="3"], [data-beat="tease"]) .marker { transform: translate(292px, 0); }
+.story[data-story="potty"]:is([data-beat="win"], [data-beat="lose"]) .scenery { animation-play-state: paused; }
+.story[data-story="potty"][data-beat="win"] .marker { transform: translate(324px, 0); transition-duration: .4s; }
+.story[data-story="potty"][data-beat="win"] .hero { transform: translate(392px, 170px) scale(1.35); transition-duration: 1s; }
+.story[data-story="potty"][data-beat="lose"] .marker { transform: translate(300px, 0); }
+.story[data-story="potty"][data-beat="lose"] .hero { transform: translate(62px, 176px) scale(1.35, 1.05); filter: grayscale(1); }
+
+/* The last train: it comes in, hides her, leaves. Was she on it? */
+.story[data-story="final"] .hero { transform: translate(70px, 202px) scale(1.3); }
+.story[data-story="final"] .yume { transform: translate(244px, 118px) scale(.95); }
+.story[data-story="final"] .last { transition-timing-function: cubic-bezier(.1, .7, .3, 1); }
+.story[data-story="final"][data-beat="2"] .last { transform: translateX(240px); }
+.story[data-story="final"]:is([data-beat="3"]) .last { transform: translateX(404px); }
+.story[data-story="final"]:is([data-beat="tease"], [data-beat="win"], [data-beat="lose"]) .last { transform: translateX(860px); transition: transform 1.3s cubic-bezier(.6, 0, .9, .6); }
+.story[data-story="final"]:is([data-beat="tease"], [data-beat="lose"]) .yume { opacity: 0; transition: none; }
+.story[data-story="final"][data-beat="win"] .yume { transform: translate(216px, 118px) scale(1.1); transition-duration: .5s; }
+.story[data-story="final"] .heart { transform: translate(214px, 40px) scale(0); }
+.story[data-story="final"][data-beat="win"] .heart { transform: translate(216px, 40px) scale(1.4); transition: transform .4s cubic-bezier(.2, 1.8, .4, 1) .3s; }
+.story[data-story="final"][data-beat="lose"] .hero { transform: translate(70px, 202px) scale(1.3) rotate(-8deg); }
+
+body.reduce .story .who .body, body.reduce .story .leg, body.reduce .story .scenery, body.reduce .story .strap, body.reduce .story .sweat, body.reduce .story .hand { animation: none !important; }
+
+/* ---------- Riichi: the story is the screen ---------- */
+.scene.riichi .riichi-call, .scene.riichi .riichi-burst { z-index: 3; }
+/* リーチ!! hits the screen, then makes room for the story */
+.lcd[data-scene="riichi"] .riichi-burst { top: 100px; width: 268px; height: 84px; margin-left: -134px; margin-top: -42px; animation: riichi-flash 1.5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.lcd[data-scene="riichi"] .riichi-call { top: 78px; font-size: 38px; animation: riichi-flash 1.5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.riichi-call .tr { font-size: 11px; }
+@keyframes riichi-flash { 0% { transform: scale(2.6); opacity: 0; } 18%, 74% { transform: none; opacity: 1; } 100% { transform: scale(.8); opacity: 0; visibility: hidden; } }
+.riichi-head {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 3px 9px 4px; background: linear-gradient(180deg, rgba(20, 6, 26, .94), rgba(20, 6, 26, .82)); border-bottom: 2px solid var(--hot);
+}
+.lcd[data-stars="3"] .riichi-head { border-bottom-color: var(--gold); background: linear-gradient(180deg, rgba(58, 26, 0, .96), rgba(58, 26, 0, .84)); }
+.riichi-head .riichi-jp, .riichi-head .riichi-stars { position: static; translate: none; text-align: left; opacity: 1 !important; }
+.riichi-head .riichi-jp { font-size: 13px; line-height: 1.1; min-width: 0; }
+.riichi-head .riichi-jp .tr { font-size: 9px; }
+.riichi-head .riichi-stars { font-size: 11px; text-align: right; white-space: nowrap; }
+.riichi-head .riichi-stars .tr { display: none; }
+body.layout-normal .lcd[data-scene="riichi"] .reels, body.layout-compact .lcd[data-scene="riichi"] .reels { translate: -50% -50%; top: 58px; scale: .42; z-index: 2; }
+.riichi-story {
+  position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 2; padding: 3px 9px 4px; text-align: center; font-size: 12px; font-weight: 800; line-height: 1.2;
+  color: var(--ink-black); background: var(--paper); border: 2px solid var(--ink-black);
+}
+.riichi-story .tr { font-size: 10px; font-weight: 700; color: #3a3340; -webkit-text-fill-color: #3a3340; text-shadow: none; }
+.riichi-story .ja { color: var(--ink-black); -webkit-text-fill-color: var(--ink-black); }
+.lcd.won .riichi-story { box-shadow: 0 0 0 2px var(--gold), 0 0 16px var(--gold); }
+.lcd.yume .scene.riichi .yume-bg { opacity: .42; z-index: 1; mix-blend-mode: screen; }
+.scene.riichi .yume-bg span { bottom: 44px; }
+.gogo { top: 74px !important; z-index: 2; font-size: 16px !important; }
+.cutin { z-index: 4; }
+body.layout-compact .story, body.layout-mini .story { opacity: 1; }
+body.layout-mini .riichi-head { padding: 1px 5px 2px; }
+body.layout-mini .riichi-head .riichi-stars { display: none; }
+body.layout-mini .riichi-head .riichi-jp { font-size: 9px; }
+body.layout-mini .riichi-head .riichi-jp .tr { font-size: 8px; }
+body.layout-mini .riichi-story { left: 3px; right: 3px; bottom: 2px; padding: 0 4px 1px; font-size: 9px; border-width: 1px; }
+body.layout-mini .riichi-story .tr { font-size: 8px; }
+body.layout-mini .lcd[data-scene="riichi"] .reels { translate: -50% -50%; top: 42px; scale: .4; }
+body.layout-mini .lcd[data-scene="riichi"] .riichi-call { top: 34px; font-size: 20px; }
+body.layout-mini .lcd[data-scene="riichi"] .riichi-burst { top: 46px; width: 150px; height: 44px; margin-left: -75px; margin-top: -22px; }
+
+/* ---------- Effects are attacks (ch. 182) ---------- */
+/* 保留玉: a steel ball flies in, bounces off the reels and drops into the line */
+.shot { position: absolute; left: 0; top: 0; z-index: 6; width: 18px; height: 18px; border-radius: 50%; opacity: 0; pointer-events: none; --b: var(--green-ind); background: radial-gradient(circle at 32% 28%, #fff 0 16%, var(--b) 40%, color-mix(in srgb, var(--b) 45%, #000)); }
+.shot[data-color="red"] { --b: var(--red-ind); }
+.shot[data-color="gold"] { --b: var(--gold-ind); box-shadow: 0 0 14px var(--gold); }
+.shot[data-color="rainbow"] { background: conic-gradient(#ff3b5c, #ffb02e, #fff04a, #4ade80, #3be8ff, #a35bff, #ff3b5c); box-shadow: 0 0 16px #fff; }
+.shot.fly { animation: shot .62s linear both; }
+@keyframes shot {
+  0% { opacity: 1; transform: translate(-20px, 20px) scale(.6); }
+  34% { transform: translate(168px, 92px) scale(1.5); }
+  52% { transform: translate(236px, 30px) scale(1.1); }
+  72% { transform: translate(120px, 118px) scale(1); }
+  99% { opacity: 1; transform: translate(14px, 208px) scale(.8); }
+  100% { opacity: 0; transform: translate(14px, 214px) scale(.8); }
+}
+.lcd.struck .reels { animation: struck .22s ease .2s; }
+@keyframes struck { 40% { transform: translate(5px, 4px) rotate(1deg); } }
+/* シャッター: the doors close on the reels, which give under them */
+.doors.slam ~ .none { display: none; }
+.lcd.pressed .reels { animation: pressed .8s cubic-bezier(.5, 0, .3, 1) .28s; }
+@keyframes pressed { 20%, 60% { transform: scaleX(.86); } }
+body.reduce .lcd.struck .reels, body.reduce .lcd.pressed .reels, body.reduce .shot.fly { animation: none; }
+
+/* ---------- Each mode has its own weather ---------- */
+.stage .weather { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.lcd[data-mode="increased"] .stage .weather { opacity: 1; background:
+  radial-gradient(circle, rgba(255, 220, 120, .95) 0 1.4px, transparent 2.2px) 0 0 / 46px 62px,
+  radial-gradient(circle, rgba(255, 140, 90, .9) 0 1px, transparent 1.8px) 20px 30px / 38px 54px; animation: embers 3.2s linear infinite; }
+@keyframes embers { to { background-position: 10px -62px, 26px -78px; } }
+.lcd[data-mode="faster"] .stage .weather { opacity: 1; background:
+  linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent) 0 40px / 120px 2px repeat-x,
+  linear-gradient(90deg, transparent, rgba(190, 245, 255, .7), transparent) 60px 96px / 160px 2px repeat-x,
+  linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent) 20px 132px / 90px 1px repeat-x; animation: wind .5s linear infinite; }
+@keyframes wind { to { background-position: -120px 40px, -100px 96px, -70px 132px; } }
+#machine.idle .stage .weather { animation-play-state: paused; }
+body.reduce .stage .weather { animation: none; }
+
+/* ---------- The hand sign opens the domain ---------- */
+#intro .sign { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink-black); opacity: 0; }
+#intro.on .sign { animation: sign 4.2s linear both; }
+@keyframes sign { 0% { opacity: 1; } 15% { opacity: 1; } 16%, 100% { opacity: 0; } }
+#intro .sign::before { content: ''; position: absolute; inset: -30%; background: repeating-conic-gradient(var(--paper) 0deg .7deg, transparent .7deg 3deg); mask-image: radial-gradient(circle, transparent 20%, #000 42%); -webkit-mask-image: radial-gradient(circle, transparent 20%, #000 42%); }
+#intro .sign img { position: relative; width: min(56vh, 46vw); animation: none; }
+#intro.on .sign img { animation: sign-in .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes sign-in { from { transform: scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
+#intro.on .page, #intro.on .splash, #intro.on .k2, #intro.on .intro-en, #intro.on .intro-ver, #intro.on .gate { animation-delay: .62s; }
+#intro.on .p1 { animation-delay: .67s; }
+#intro.on .p2 { animation-delay: .97s; }
+#intro.on .p3 { animation-delay: 1.32s; }
+/* The rules pour in: far more than anyone could need (ch. 183) */
+#intro .rules { height: 66%; font-size: 13px; line-height: 1.42; color: rgba(0, 0, 0, .74); }
+#intro .rules b { font-size: 1.7em; line-height: 1.1; }
+#intro.on .rules { animation: rules-dump 1.3s cubic-bezier(.5, 0, 1, .6) .9s both; }
+@keyframes rules-dump { to { transform: translateY(-62%); } }
+#intro .rules { overflow: visible; }

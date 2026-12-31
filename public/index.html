@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'">
   <link rel="icon" type="image/png" href="icon.png">
   <title>Idle Death Gamble</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Yuji+Boku&display=swap">
+  <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="overlay.css">
+  <link rel="stylesheet" href="scenes.css">
   <script src="i18n.js"></script>
   <script src="lines.js"></script>
+  <script src="scenes.js"></script>
 </head>
 <body>
   <!-- Ink texture for brush lettering -->
@@ -48,6 +48,7 @@
       <div class="intro-en" id="intro-en"></div>
       <div class="intro-ver" id="intro-ver">CR 私鉄純愛列車 Ver. 1/239</div>
     </div>
+    <div class="sign"><img src="domain-sign.svg" alt=""></div>
     <div class="gate left"></div>
     <div class="gate right"></div>
   </div>
@@ -84,7 +85,7 @@
     <div class="lamps top"></div>
     <header class="crest">
       <div class="title">
-        <span class="cr">CR</span><ruby class="jp">私鉄純愛列車<rt>してつじゅんあいれっしゃ</rt></ruby>
+        <span class="cr">CR</span><ruby class="jp">私鉄純愛列車<rt>し て つ じゅ ん あ い れっ しゃ</rt></ruby>
         <small class="title-tr"><span id="title-name"></span></small>
       </div>
       <div class="badges">
@@ -116,24 +117,22 @@
         <div class="gates"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="sign"><b id="stage-sign">私鉄純愛線</b><small id="stage-sub">通常ステージ</small></div>
         <div class="platform"><i class="tactile"></i></div>
+        <div class="weather"></div>
       </div>
 
       <!-- Riichi scenario -->
       <div class="scene riichi">
+        <div class="story" id="story"></div>
         <div class="yume-bg"><span id="yume-tag">夢背景</span></div>
         <div class="riichi-burst"></div>
         <div class="riichi-call" id="riichi-call">リーチ!!</div>
         <div class="gogo left">ゴゴゴ</div>
         <div class="gogo right">ゴゴゴ</div>
-        <div class="riichi-jp" id="riichi-jp">交通系ICカードリーチ</div>
-        <div class="riichi-stars" id="riichi-stars">期待度 ★☆☆</div>
-        <div class="track">
-          <span class="from" id="track-from">夕輝</span>
-          <span class="rail"><span class="runner" id="runner">🎫</span></span>
-          <span class="to" id="track-to">改札</span>
+        <div class="riichi-head">
+          <div class="riichi-jp" id="riichi-jp">交通系ICカードリーチ</div>
+          <div class="riichi-stars" id="riichi-stars">期待度 ★☆☆</div>
         </div>
-        <div class="train"></div>
-        <div class="riichi-result" id="riichi-result"></div>
+        <div class="riichi-story" id="riichi-story"></div>
         <div class="cutin" id="cutin"><b id="cutin-title">天ノ川カットイン</b><span id="cutin-line">先輩が助太刀!!</span></div>
       </div>
 
@@ -154,6 +153,7 @@
       <div class="xstamp" id="xstamp" aria-hidden="true"></div>
       <div class="demo-tag" id="demo-tag"></div>
       <div class="swarm" id="swarm"></div>
+      <i class="shot" id="shot"></i>
       <div class="doors" id="doors"><i></i><i></i><span class="shutter-label" id="shutter-label">シャッター</span></div>
       <div class="pop" id="pop"></div>
     </div>
