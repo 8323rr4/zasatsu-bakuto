@@ -319,7 +319,7 @@ Para investigar um som que tocou quando não devia, rode com `ZASATSU_SOUND_LOG=
 
 ## Créditos
 
-**Criador:** Tiago Cardoso Bezerra | [8323rr4](https://github.com/8323rr4)
+**Criador:** [8323rr4](https://github.com/8323rr4)
 
 Batizado em homenagem à Expansão de Domínio de Kinji Hakari em Jujutsu Kaisen, o feiticeiro que transformou uma máquina de pachinko em técnica de combate e confia a vitória à sorte.
 

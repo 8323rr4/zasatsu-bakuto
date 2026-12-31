@@ -319,7 +319,7 @@ To track down a sound that played when it should not, run with `ZASATSU_SOUND_LO
 
 ## Credits
 
-**Creator:** Tiago Cardoso Bezerra | [8323rr4](https://github.com/8323rr4)
+**Creator:** [8323rr4](https://github.com/8323rr4)
 
 Named after Kinji Hakari's Domain Expansion in Jujutsu Kaisen, the sorcerer who turned a pachinko machine into a fighting technique and trusts his victory to luck.
 

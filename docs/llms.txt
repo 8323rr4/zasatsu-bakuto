@@ -2,7 +2,7 @@
 
 > Máquina de pachinko gratuita e de código aberto que fica no canto da tela e mostra o que o Claude Code está fazendo. Quando o agente precisa da pessoa, ela chama pelo nome da conversa.
 
-É um overlay para quem trabalha com agentes de IA e não quer vigiar o terminal. Foi criado pelo Bezerra (8323rr4).
+É um overlay para quem trabalha com agentes de IA e não quer vigiar o terminal. Foi criado por 8323rr4.
 
 - Cada ferramenta que o agente termina gira os rolos, com 1 chance em 239 de jackpot. Testes rodando viram "riichi".
 - O resultado real de testes, build e lint aparece sempre na linha da conversa, sem depender da sorte.
