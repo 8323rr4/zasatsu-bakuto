@@ -1880,3 +1880,16 @@ body.layout-compact .counter .bars { display: none; }
 body.layout-mini .feat { left: 5px; right: 5px; bottom: 5px; padding: 3px 6px 4px; }
 body.layout-mini .feat span .ja { display: none; }
 body.reduce .feat { transition: none; }
+
+/* Answering a permission on the machine: the whole request, then two buttons */
+.calls.answering .what { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; font-size: 12px; padding: 5px 7px; border-radius: 6px; background: rgba(255,255,255,.6); color: #02161c; }
+.answer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.answer[hidden] { display: none; }
+.answer button { font: 800 13px var(--font-ui); padding: 6px 8px; border-radius: 7px; border: 2px solid #04222a; background: #04222a; color: #fff; cursor: pointer; }
+.answer button .ja, .answer button .tr { color: inherit; -webkit-text-fill-color: currentColor; font-size: 13px; }
+.answer button[data-v="deny"] { background: transparent; color: #04222a; }
+.answer button:hover, .answer button:focus-visible { outline: 3px solid #fff; }
+.quiet { font-size: 10px; color: var(--muted); }
+.quiet .ja { display: none; }
+body.no-tr .quiet .ja { display: inline; }
+.quiet .tr { color: var(--muted); -webkit-text-fill-color: var(--muted); text-shadow: none; }

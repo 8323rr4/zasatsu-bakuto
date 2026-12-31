@@ -97,17 +97,4 @@ function createDaily({ now = Date.now, saved = null } = {}) {
   return { note, jackpot, report, history, saved: () => ({ days: structuredClone(days) }) };
 }
 
-const minutes = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
-
-// A few lines for "ryoiki status".
-function formatReport({ today, week }) {
-  const line = (name, d) => {
-    const tests = d.testsGreen + d.testsRed ? `tests ${d.testsGreen} green / ${d.testsRed} red` : 'no tests';
-    const checks = d.checksGreen + d.checksRed ? `, builds/lints ${d.checksGreen} ok / ${d.checksRed} failed` : '';
-    const wait = d.waits ? `, agents waited for you ${minutes(d.waitMs)} (${d.waits}×, avg ${minutes(d.waitMs / d.waits)})` : '';
-    return `${name}: ${d.turns} turns, ${d.tools} tool calls (${d.toolFails} failed), ${tests}${checks}${wait}.`;
-  };
-  return [line('Today', today), line('Last 7 days', week)];
-}
-
-module.exports = { createDaily, formatReport, dayKey, KEEP_DAYS };
+module.exports = { createDaily, dayKey, KEEP_DAYS };

@@ -63,7 +63,11 @@
 
   // Discreet mode lays a quiet profile over the saved settings without
   // changing them, so switching it off brings everything back.
+  // Quiet for a while does the same to the noise only, and ends by itself.
   function effective(c) {
+    if (!c.discreet && c.quietUntil > Date.now()) {
+      return { ...c, intro: c.intro === 'off' ? 'off' : 'compact', jackpot: c.jackpot === 'off' ? 'off' : 'compact', muted: true };
+    }
     if (!c.discreet) return c;
     return {
       ...c,
@@ -76,9 +80,26 @@
     };
   }
 
+  let asked = null; // the settings as saved, before discreet mode or quiet
+  let quietTimer = null;
+  function watchQuiet() {
+    clearTimeout(quietTimer);
+    const left = (asked.quietUntil || 0) - Date.now();
+    $('quiet').hidden = left <= 0;
+    if (left <= 0) return;
+    const t = new Date(asked.quietUntil).toLocaleTimeString(i18n.lang() === 'pt' ? 'pt-BR' : [], { hour: '2-digit', minute: '2-digit' });
+    i18n.put($('quiet'), 'quietUntil', { t });
+    // Timers sleep with the computer, so look again every minute.
+    quietTimer = setTimeout(() => (asked.quietUntil <= Date.now() ? applyConfig(asked) : watchQuiet()), Math.min(left + 200, 60000));
+  }
+
   function applyConfig(next) {
-    if (next) cfg = effective(next);
+    if (next) {
+      asked = next;
+      cfg = effective(next);
+    }
     i18n.setLang(params.get('lang') || cfg.translation || 'auto');
+    if (asked) watchQuiet();
     document.body.classList.toggle('no-tr', !i18n.lang());
     document.body.classList.toggle('reduce', reduced());
     const layout = params.get('layout') || cfg.layout || 'normal';
@@ -995,7 +1016,18 @@
     const s = waiting[0];
     i18n.put($('calls-title'), 'yourTurnFrom', { who: s.label });
     i18n.put($('calls-why'), WHY_KEYS[s.why] || 'whyQuestion');
-    $('calls-what').textContent = s.asks || '';
+    $('calls-what').textContent = (s.answer && s.answer.text) || s.asks || '';
+    box.classList.toggle('answering', Boolean(s.answer));
+    const answer = $('answer');
+    if (answer.dataset.id !== ((s.answer && s.answer.id) || '')) {
+      answer.dataset.id = (s.answer && s.answer.id) || '';
+      answer.dataset.at = String(Date.now());
+    }
+    answer.hidden = !s.answer;
+    if (s.answer) {
+      i18n.put($('answer-yes'), 'answerYes');
+      i18n.put($('answer-no'), 'answerNo');
+    }
     const more = $('calls-more');
     if (waiting.length > 1) i18n.put(more, 'moreWaiting', { n: waiting.length - 1 });
     else more.textContent = '';
@@ -1049,7 +1081,7 @@
     renewedAt = Date.now();
     post(`/pointer?over=${over ? 1 : 0}`);
   }
-  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked, #day')) && !document.body.classList.contains('fever-on');
+  const overLink = (target) => Boolean(target && target.closest && target.closest('.conv.linked, #day, #answer')) && !document.body.classList.contains('fever-on');
   document.addEventListener('mousemove', (ev) => setPointer(overLink(ev.target)));
   document.addEventListener('mouseleave', () => setPointer(false));
   addEventListener('blur', () => setPointer(false));
@@ -1071,6 +1103,17 @@
     li.classList.add('opening');
     setTimeout(() => li.classList.remove('opening'), 600);
     post(`/open?session=${encodeURIComponent(li.dataset.id)}`);
+  });
+
+  // Your answer to a permission. A click in the first moments does not count:
+  // the buttons may have appeared under a click meant for something else.
+  const ANSWER_GUARD_MS = 700;
+  $('answer').addEventListener('click', (ev) => {
+    const button = ev.target.closest('button');
+    const box = $('answer');
+    if (!button || !box.dataset.id || Date.now() - Number(box.dataset.at) < ANSWER_GUARD_MS) return;
+    post(`/answer?id=${encodeURIComponent(box.dataset.id)}&behavior=${button.dataset.v}`);
+    box.hidden = true;
   });
 
   // The day line opens the data page: the app's window, or here a new tab.

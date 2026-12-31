@@ -67,6 +67,16 @@ function describeTool(payload) {
   return text ? `${name} ${clip(oneLine(text), 48)}` : name;
 }
 
+// Everything a permission is asked for, word for word, or null when it is too
+// long to read on the machine: you only answer there what you can see whole.
+const WHOLE_MAX = 400;
+function wholeAsk(payload) {
+  const input = payload.tool_input || {};
+  const name = String(payload.tool_name || 'tool');
+  const text = SHELL_TOOLS.has(name) && typeof input.command === 'string' ? input.command.trim() : `${name} ${JSON.stringify(input)}`;
+  return text.length <= WHOLE_MAX ? text : null;
+}
+
 // What it takes to say "the agent did the same thing again": the same kind
 // of check, the same program, or the same tool on the same file.
 function keyOf(payload, run = null) {
@@ -152,7 +162,7 @@ function classify(payload) {
     case 'PermissionRequest':
       // Asked the moment the prompt opens; the notification comes 6 s later.
       if (ASKING_TOOLS[payload.tool_name]) return { ...base, kind: 'attention', reason: ASKING_TOOLS[payload.tool_name], detail: questionOf(input) || describeTool(payload) };
-      return { ...base, kind: 'attention', reason: 'permission', ask: true, detail: describeTool(payload) };
+      return { ...base, kind: 'attention', reason: 'permission', ask: true, detail: describeTool(payload), whole: wholeAsk(payload) };
     case 'PostToolUse':
       return shell ? shellResult(base, payload, false) : { ...base, kind: 'tool-done', key: keyOf(payload), detail: describeTool(payload), change: changeOf(payload) };
     case 'PostToolUseFailure':

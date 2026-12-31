@@ -4,11 +4,15 @@
 // a transparent, click-through, always-on-top window over the primary
 // display. Everything else (game, visuals) is shared with `ryoiki serve`.
 
-const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, screen, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, Menu, Notification, Tray, nativeImage, screen, shell } = require('electron');
 const { createDomainServer } = require('./server');
+const { AUTOSTART_NAME } = require('./autostart');
 const path = require('node:path');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// The same name "ryoiki uninstall" removes (see src/autostart.js).
+const LOGIN_ITEM = { name: AUTOSTART_NAME, path: process.execPath, args: [`"${__filename}"`] };
 
 let tray = null;
 let win = null;
@@ -48,7 +52,7 @@ function takeClicks(over) {
 
 function createOverlay(port) {
   // The work area leaves out the taskbar, so the machine never sits on it.
-  const { workArea } = screen.getPrimaryDisplay();
+  const { workArea } = chosenDisplay();
   win = new BrowserWindow({
     ...workArea,
     transparent: true,
@@ -72,10 +76,48 @@ function createOverlay(port) {
   win.on('hide', () => takeClicks(false));
   win.on('blur', () => takeClicks(false));
   win.loadURL(`http://127.0.0.1:${port}/`);
-  // Taskbar moved, resized or the resolution changed: follow the work area.
-  screen.on('display-metrics-changed', () => {
-    if (win && !win.isDestroyed()) win.setBounds(screen.getPrimaryDisplay().workArea);
-  });
+  // Taskbar moved, a screen plugged in or out, or the resolution changed.
+  for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, placeOverlay);
+}
+
+// The screens from left to right, and the one the machine is on. If that one
+// is unplugged, the machine waits on the main screen.
+const displays = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+const chosenDisplay = () => displays()[domain.config().display - 1] || screen.getPrimaryDisplay();
+function placeOverlay() {
+  if (!win || win.isDestroyed()) return;
+  const { workArea } = chosenDisplay();
+  if (JSON.stringify(win.getBounds()) !== JSON.stringify(workArea)) win.setBounds(workArea);
+}
+
+// Ctrl+Alt+Z shows or hides the machine; Ctrl+Alt+X goes to whoever waits for
+// you. If another app already took one, that one simply does nothing here.
+const SHORTCUTS = { 'Control+Alt+Z': () => toggleOverlay(), 'Control+Alt+X': () => domain.openWaiting() };
+let shortcutsOn = false;
+function applyShortcuts(on) {
+  if (on === shortcutsOn) return;
+  shortcutsOn = on;
+  for (const [keys, act] of Object.entries(SHORTCUTS)) {
+    if (!on) globalShortcut.unregister(keys);
+    else if (!globalShortcut.register(keys, act)) console.error(`${keys} is taken by another app`);
+  }
+}
+const toggleOverlay = (show = !win.isVisible()) => (show ? win.showInactive() : win.hide());
+
+// Windows: open the domain at sign-in. Only when you ask for it.
+let autostart = null;
+function applyAutostart(on) {
+  if (process.platform !== 'win32' || on === autostart) return;
+  if (autostart === null && !on && !app.getLoginItemSettings(LOGIN_ITEM).openAtLogin) return void (autostart = on);
+  autostart = on;
+  app.setLoginItemSettings({ ...LOGIN_ITEM, openAtLogin: on });
+}
+
+function applySettings(config) {
+  applyOnTop(config.onTop);
+  placeOverlay();
+  applyShortcuts(config.shortcuts !== false);
+  applyAutostart(config.autostart === true);
 }
 
 // Always on top of other windows, but not of the system's own menus, and
@@ -167,8 +209,8 @@ const openGuide = () => openPage('guide', 'guide.html', 'Idle Death Gamble · �
 
 // Tray menu in the computer's language.
 const MENU_TEXT = {
-  en: { data: 'Your data and goals', guide: 'How to play (guide)', lines: 'Conversation lines', off: 'Off', all: 'Unlimited', machines: 'Machines', shared: 'One for all', each: 'One per conversation', onTop: 'Always on top', settings: 'Settings…', demo: 'Play demo', discreet: 'Discreet mode', layout: 'Layout', normal: 'Normal', compact: 'Compact', mini: 'Mini', mute: 'Mute', show: 'Show overlay', quit: 'Quit', notify: 'System notifications', today: 'Today', turns: 'turns', waited: 'waited for you' },
-  pt: { data: 'Seus dados e metas', guide: 'Como jogar (guia)', lines: 'Linhas de conversa', off: 'Desligado', all: 'Ilimitado', machines: 'Máquinas', shared: 'Uma para todas', each: 'Uma por conversa', onTop: 'Sempre na frente', settings: 'Configurações…', demo: 'Tocar a demo', discreet: 'Modo discreto', layout: 'Formato', normal: 'Normal', compact: 'Compacto', mini: 'Mini', mute: 'Silenciar', show: 'Mostrar overlay', quit: 'Sair', notify: 'Notificações do sistema', today: 'Hoje', turns: 'turnos', waited: 'esperando você' },
+  en: { quiet: 'Quiet for…', quietOn: 'Quiet until', quietOff: 'End the quiet', min30: '30 minutes', h1: '1 hour', h2: '2 hours', morning: 'Until tomorrow, 8:00', display: 'Screen', main: 'Main screen', autostart: 'Open when Windows starts', data: 'Your data and goals', guide: 'How to play (guide)', lines: 'Conversation lines', off: 'Off', all: 'Unlimited', machines: 'Machines', shared: 'One for all', each: 'One per conversation', onTop: 'Always on top', settings: 'Settings…', demo: 'Play demo', discreet: 'Discreet mode', layout: 'Layout', normal: 'Normal', compact: 'Compact', mini: 'Mini', mute: 'Mute', show: 'Show overlay', quit: 'Quit', notify: 'System notifications', today: 'Today', turns: 'turns', waited: 'waited for you' },
+  pt: { quiet: 'Silêncio por…', quietOn: 'Silêncio até', quietOff: 'Encerrar o silêncio', min30: '30 minutos', h1: '1 hora', h2: '2 horas', morning: 'Até amanhã, 8:00', display: 'Tela', main: 'Tela principal', autostart: 'Abrir com o Windows', data: 'Seus dados e metas', guide: 'Como jogar (guia)', lines: 'Linhas de conversa', off: 'Desligado', all: 'Ilimitado', machines: 'Máquinas', shared: 'Uma para todas', each: 'Uma por conversa', onTop: 'Sempre na frente', settings: 'Configurações…', demo: 'Tocar a demo', discreet: 'Modo discreto', layout: 'Formato', normal: 'Normal', compact: 'Compacto', mini: 'Mini', mute: 'Silenciar', show: 'Mostrar overlay', quit: 'Sair', notify: 'Notificações do sistema', today: 'Hoje', turns: 'turnos', waited: 'esperando você' },
 };
 
 // The day at a glance: turns, tests and how long agents waited for you.
@@ -177,6 +219,23 @@ function todayLine(t) {
   const tests = d.testsGreen + d.testsRed ? ` · ✓${d.testsGreen} ✗${d.testsRed}` : '';
   const wait = d.waits ? ` · ${t.waited} ${Math.round(d.waitMs / 60000)} min` : '';
   return `${t.today}: ${d.turns} ${t.turns}${tests}${wait}`;
+}
+
+// Quiet for a while: no sound, no notifications, nothing full screen. The
+// machine keeps showing who needs you, and everything comes back by itself.
+function quietItem(t, cfg) {
+  if (cfg.quietUntil > Date.now()) {
+    const until = new Date(cfg.quietUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return { label: `${t.quietOn} ${until}`, submenu: [{ label: t.quietOff, click: () => domain.setConfig({ quietUntil: 0 }) }] };
+  }
+  const morning = new Date();
+  morning.setDate(morning.getDate() + 1);
+  morning.setHours(8, 0, 0, 0);
+  const item = (label, until) => ({ label, click: () => domain.setConfig({ quietUntil: until() }) });
+  return {
+    label: t.quiet,
+    submenu: [item(t.min30, () => Date.now() + 30 * 60e3), item(t.h1, () => Date.now() + 60 * 60e3), item(t.h2, () => Date.now() + 120 * 60e3), item(t.morning, () => morning.getTime())],
+  };
 }
 
 function buildMenu() {
@@ -200,9 +259,10 @@ function buildMenu() {
     { type: 'separator' },
     { label: t.discreet, type: 'checkbox', checked: cfg.discreet, click: (item) => domain.setConfig({ discreet: item.checked }) },
     { label: t.mute, type: 'checkbox', checked: cfg.muted, click: (item) => domain.setConfig({ muted: item.checked }) },
+    quietItem(t, cfg),
     { label: t.onTop, type: 'checkbox', checked: cfg.onTop !== false, click: (item) => domain.setConfig({ onTop: item.checked }) },
     { label: t.notify, type: 'checkbox', checked: cfg.notify !== false, click: (item) => domain.setConfig({ notify: item.checked }) },
-    { label: t.show, type: 'checkbox', checked: win.isVisible(), click: (item) => (item.checked ? win.showInactive() : win.hide()) },
+    { label: t.show, type: 'checkbox', checked: win.isVisible(), accelerator: 'Control+Alt+Z', registerAccelerator: false, click: (item) => toggleOverlay(item.checked) },
     { type: 'separator' },
     {
       label: t.machines,
@@ -213,6 +273,10 @@ function buildMenu() {
       submenu: [0, 1, 2, 3, 'all'].map((n) => ({ label: n === 'all' ? t.all : n ? String(n) : t.off, type: 'radio', checked: cfg.lines === n, click: () => domain.setConfig({ lines: n }) })),
     },
     { label: t.layout, submenu: ['normal', 'compact', 'mini'].map(layoutItem) },
+    ...(displays().length > 1
+      ? [{ label: t.display, submenu: [0, ...displays().map((_, i) => i + 1)].map((n) => ({ label: n ? `${n} · ${displays()[n - 1].label || ''}`.replace(/ · $/, '') : t.main, type: 'radio', checked: cfg.display === n, click: () => domain.setConfig({ display: n }) })) }]
+      : []),
+    ...(process.platform === 'win32' ? [{ label: t.autostart, type: 'checkbox', checked: cfg.autostart, click: (item) => domain.setConfig({ autostart: item.checked }) }] : []),
     { type: 'separator' },
     { label: t.settings, click: openSettings },
     { label: t.demo, click: () => domain.runDemo() },
@@ -243,7 +307,7 @@ const shown = new Set();
 // has one there (see links.js).
 function notify(key, title, body, sessionId) {
   const config = domain && domain.config();
-  if (!config || config.notify === false || !Notification.isSupported()) return;
+  if (!config || config.notify === false || config.quietUntil > Date.now() || !Notification.isSupported()) return;
   if (config.notifyWhen !== 'always' && !config.discreet && win && !win.isDestroyed() && win.isVisible()) return;
   if (Date.now() - (notifiedAt.get(key) || 0) < NOTIFY_GAP_MS) return;
   notifiedAt.set(key, Date.now());
@@ -252,8 +316,7 @@ function notify(key, title, body, sessionId) {
   n.on('close', () => shown.delete(n));
   n.on('click', () => {
     shown.delete(n);
-    const link = sessionId && domain.linkFor(sessionId);
-    if (link) shell.openExternal(link);
+    if (sessionId) domain.openConversation(sessionId);
   });
   n.show();
 }
@@ -299,8 +362,9 @@ app.whenReady().then(async () => {
     onOpenLink: (link) => shell.openExternal(link),
     onPointer: takeClicks,
     onRaise: raise,
+    isShown: () => Boolean(win && !win.isDestroyed() && win.isVisible()),
     onBroadcast: (message) => {
-      if (message.type === 'config') applyOnTop(message.config.onTop);
+      if (message.type === 'config') applySettings(message.config);
       notifyIfUnseen(message);
     },
   });
@@ -315,6 +379,7 @@ app.whenReady().then(async () => {
 
   serverPort = port;
   createOverlay(port);
+  applySettings(domain.config());
   tray = new Tray(appIcon(16));
   tray.setToolTip('Idle Death Gamble');
   tray.on('double-click', openSettings);
@@ -323,4 +388,5 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', (e) => e.preventDefault());
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('before-quit', () => domain && domain.close());

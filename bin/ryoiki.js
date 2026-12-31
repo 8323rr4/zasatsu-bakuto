@@ -1,176 +1,229 @@
 #!/usr/bin/env node
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { createDomainServer, DEFAULT_PORT } = require('../src/server');
 const installer = require('../src/install');
+const settings = require('../src/config');
+const { env } = require('../src/env');
+const { TEXT, pickLanguage } = require('../src/cli-text');
 
+const PORT = Number(env('PORT')) || 4111;
+const URL_BASE = `http://127.0.0.1:${PORT}`;
 const [command = 'help', ...rest] = process.argv.slice(2);
 const flag = (name) => rest.includes(`--${name}`);
 const option = (name) => {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 ? rest[i + 1] : undefined;
 };
+const lang = pickLanguage({ translation: settings.load().translation });
+const say = TEXT[lang];
+const settingsPath = option('settings');
+const post = (route) => fetch(`${URL_BASE}${route}`, { method: 'POST' }).catch(() => null);
 
-const HELP = `
-  ryoiki — 領域展開 · 坐殺博徒 (Zasatsu Bakuto, Idle Death Gamble)
-  Kinji Hakari's domain, played by your AI coding agent.
-
-  ryoiki tenkai       領域展開 Domain Expansion: open the overlay (tray icon, click-through)
-  ryoiki kaijo        領域解除 close the domain: quit the overlay
-  ryoiki install      add the hooks to ~/.claude/settings.json (backup is kept)
-  ryoiki uninstall    remove the hooks
-  ryoiki demo         play a scripted agent session on the open domain
-  ryoiki guide        遊び方 how to play: what every effect on the machine means
-  ryoiki settings     open the settings page (size, what appears, sound)
-  ryoiki status       is the domain open?
-  ryoiki serve        server only; add http://127.0.0.1:${DEFAULT_PORT}/ to OBS as a browser source
-
-  options
-    --settings <file> use another Claude Code settings file (e.g. .claude/settings.json)
-    --foreground      keep "ryoiki tenkai" attached to this terminal
-    ZASATSU_PORT=<n>  change the port (default ${DEFAULT_PORT})
-`;
-
-const NOT_OPEN = 'The domain is not open. Open it with "ryoiki tenkai" (or "ryoiki serve").';
-
-async function isRunning() {
+// 'open' | 'closed' | 'other' (another program has the port)
+async function portState() {
   try {
-    const res = await fetch(`http://127.0.0.1:${DEFAULT_PORT}/health`, { signal: AbortSignal.timeout(800) });
-    return ['zasatsu-bakuto', 'agent-fever'].includes((await res.json()).app);
+    const res = await fetch(`${URL_BASE}/health`, { signal: AbortSignal.timeout(1500) });
+    const body = await res.json().catch(() => ({}));
+    return ['zasatsu-bakuto', 'agent-fever'].includes(body.app) ? 'open' : 'other';
+  } catch (err) {
+    return err.cause && err.cause.code === 'ECONNREFUSED' ? 'closed' : 'other';
+  }
+}
+const isRunning = async () => (await portState()) === 'open';
+async function mustRun() {
+  if (await isRunning()) return;
+  console.error(say.notOpen);
+  process.exit(1);
+}
+
+function readHome(name) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(settings.HOME, name), 'utf8'));
   } catch {
-    return false;
+    return null;
   }
 }
 
-async function main() {
-  switch (command) {
-    case 'tenkai':
-    case 'start': {
-      if (await isRunning()) return console.log('領域展開 · The domain is already open.');
-      let electron;
-      try {
-        electron = require('electron');
-      } catch {
-        console.error('Electron is missing. Run "npm install" in the zasatsu-bakuto folder, or use "ryoiki serve".');
-        process.exit(1);
-      }
-      const main = path.join(__dirname, '..', 'src', 'electron-main.js');
-      const foreground = flag('foreground');
-      const child = spawn(electron, [main], {
-        stdio: foreground ? 'inherit' : 'ignore',
-        detached: !foreground,
-        windowsHide: true,
-      });
-      if (!foreground) {
-        child.unref();
-        console.log('領域展開 坐殺博徒 · Domain Expansion: Idle Death Gamble. Look for the tray icon; try "ryoiki demo".');
-      }
-      return;
-    }
-
-    case 'kaijo':
-    case 'stop': {
-      if (!(await isRunning())) return console.log('The domain is already closed.');
-      const res = await fetch(`http://127.0.0.1:${DEFAULT_PORT}/quit`, { method: 'POST' }).catch(() => null);
-      if (!res || !res.ok) {
-        console.error('Could not close the domain. Quit it from the tray icon.');
-        process.exit(1);
-      }
-      return console.log('領域解除 · The domain is closed.');
-    }
-
-    case 'serve': {
-      const domain = createDomainServer({ log: (line) => console.log(line) });
-      try {
-        const port = await domain.listen();
-        console.log(`Zasatsu Bakuto server on http://127.0.0.1:${port}/  (preview: http://127.0.0.1:${port}/?preview)`);
-        // Ctrl+C: save the machine (its totals, 確変/時短) before leaving.
-        for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => domain.close().then(() => process.exit(0)));
-      } catch (err) {
-        console.error(err.code === 'EADDRINUSE' ? `Port ${DEFAULT_PORT} is busy. Is the domain already open?` : err.message);
-        process.exit(1);
-      }
-      return;
-    }
-
-    case 'demo': {
-      if (!(await isRunning())) {
-        console.error(NOT_OPEN);
-        process.exit(1);
-      }
-      await fetch(`http://127.0.0.1:${DEFAULT_PORT}/demo`, { method: 'POST' });
-      return console.log('Demo session playing (about 55 seconds).');
-    }
-
-    case 'install': {
-      const result = installer.install({ settingsPath: option('settings') });
-      console.log(`Hooks added to ${result.settingsPath}`);
-      if (result.backupPath) console.log(`Backup: ${result.backupPath}`);
-      return console.log('New Claude Code sessions will play the machine. Open the domain with "ryoiki tenkai".');
-    }
-
-    case 'uninstall': {
-      const result = installer.uninstall({ settingsPath: option('settings') });
-      return console.log(result.removed ? `Removed ${result.removed} hooks from ${result.settingsPath}` : 'No Zasatsu Bakuto hooks found.');
-    }
-
-    case 'settings':
-    case 'guide': {
-      const page = command === 'guide' ? 'guide.html' : 'settings.html';
-      if (!(await isRunning())) {
-        console.error(NOT_OPEN);
-        process.exit(1);
-      }
-      // The desktop app opens its own window; with "ryoiki serve" use the browser.
-      const res = await fetch(`http://127.0.0.1:${DEFAULT_PORT}/window?name=${command}`, { method: 'POST' }).catch(() => null);
-      if (res && res.ok) return console.log(`Opened the ${command} window.`);
-      const url = `http://127.0.0.1:${DEFAULT_PORT}/${page}`;
-      const opener = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
-      spawn(opener[0], opener[1], { stdio: 'ignore', detached: true }).unref();
-      return console.log(url);
-    }
-
-    case 'status': {
-      const running = await isRunning();
-      console.log(running ? `領域展開 · The domain is open on port ${DEFAULT_PORT}.` : '領域解除 · The domain is closed.');
-      // The day so far, from the running app or from what it saved.
-      const { createDaily, formatReport } = require('../src/daily');
-      let report = null;
-      if (running) report = await fetch(`http://127.0.0.1:${DEFAULT_PORT}/stats`).then((r) => r.json()).catch(() => null);
-      if (!report) {
-        let saved = null;
-        try {
-          saved = JSON.parse(require('node:fs').readFileSync(path.join(require('../src/config').HOME, 'daily.json'), 'utf8'));
-        } catch {
-          /* nothing counted yet */
-        }
-        report = createDaily({ saved }).report();
-      }
-      for (const line of formatReport(report)) console.log(line);
-      // Are the hooks in place, and pointing at this copy?
-      const check = installer.inspect({ settingsPath: option('settings') });
-      if (check.error) console.log(`Hooks: ${check.error}`);
-      else if (!check.hooks) console.log(`Hooks: not installed in ${check.settingsPath}. Run "ryoiki install".`);
-      else if (check.missing.length) console.log(`Hooks: they point at ${check.missing.join(', ')}, which no longer exists (the folder moved?). Run "ryoiki install" again.`);
-      else if (check.legacy || check.hooks !== check.expected || !check.statusLine) console.log(`Hooks: ${check.hooks} of ${check.expected}${check.statusLine ? '' : ', no status line'}. Run "ryoiki install" again to repair them.`);
-      else console.log(`Hooks: all ${check.hooks} installed, with the status line (${check.settingsPath}).`);
-      // Plan usage comes from Claude Code's status line, which only some
-      // Claude Code apps run (the terminal does; the desktop app does not).
-      let note = null;
-      try {
-        note = JSON.parse(require('node:fs').readFileSync(path.join(require('../src/config').HOME, 'statusline-last.json'), 'utf8'));
-      } catch {
-        /* never called */
-      }
-      if (!note) return console.log('Plan usage: the status line has not been called yet. Claude Code in a terminal runs it; the desktop app does not.');
-      return console.log(`Plan usage: last status line at ${new Date(note.at).toLocaleString()}${note.limits ? '' : ' (no plan limits in it: API key or a non-subscription account)'}.`);
-    }
-
-    default:
-      return console.log(HELP);
+function openMachine(foreground) {
+  let electron;
+  try {
+    // The Electron package downloads the program itself the first time.
+    const home = path.dirname(require.resolve('electron/package.json'));
+    if (!fs.existsSync(path.join(home, 'path.txt'))) console.log(say.firstTime);
+    electron = require('electron');
+  } catch {
+    console.error(say.noElectron);
+    process.exit(1);
   }
+  const child = spawn(electron, [path.join(__dirname, '..', 'src', 'electron-main.js')], {
+    stdio: foreground ? 'inherit' : 'ignore',
+    detached: !foreground,
+    windowsHide: true,
+  });
+  if (!foreground) child.unref();
+}
+
+const minutes = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
+function dayLine(name, d) {
+  const wait = d.waits ? { total: minutes(d.waitMs), avg: minutes(d.waitMs / d.waits) } : null;
+  return `${name}: ${say.day({ ...d, tests: d.testsGreen + d.testsRed, checks: d.checksGreen + d.checksRed }, wait)}`;
+}
+
+// Prints what is wrong with the hooks. Answers whether there is something to repair.
+function reportHooks(check) {
+  if (check.error) console.log(say.hooksError(check.error));
+  else if (!check.hooks) console.log(say.hooksNone(check.settingsPath));
+  else if (check.missing.length) console.log(say.hooksMoved(check.missing.join(', ')));
+  else if (check.legacy || check.hooks !== check.expected || !check.statusLine || check.elsewhere) console.log(say.hooksPart(check.hooks, check.expected, check.statusLine));
+  else {
+    console.log(say.hooksOk(check.hooks, check.settingsPath));
+    return false;
+  }
+  return true;
+}
+
+async function report(state) {
+  if (state === 'open') return fetch(`${URL_BASE}/stats`).then((r) => r.json()).catch(() => null);
+  return require('../src/daily').createDaily({ saved: readHome('daily.json') }).report();
+}
+
+const commands = {
+  async tenkai() {
+    const state = await portState();
+    if (state === 'open') return console.log(say.alreadyOpen);
+    if (state === 'other') {
+      console.error(say.portTaken(PORT));
+      process.exit(1);
+    }
+    openMachine(flag('foreground'));
+    if (flag('foreground')) return;
+    console.log(say.opened);
+    if (!installer.inspect({ settingsPath, version: null }).hooks) console.log(say.noHooks);
+  },
+
+  async kaijo() {
+    if (!(await isRunning())) return console.log(say.alreadyClosed);
+    const res = await post('/quit');
+    if (!res || !res.ok) {
+      console.error(say.cannotClose);
+      process.exit(1);
+    }
+    console.log(say.closed);
+  },
+
+  async serve() {
+    const { createDomainServer } = require('../src/server');
+    const domain = createDomainServer({ log: (line) => console.log(line) });
+    try {
+      console.log(say.serving(await domain.listen()));
+      // Ctrl+C: save the machine (its totals, 確変/時短) before leaving.
+      for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => domain.close().then(() => process.exit(0)));
+    } catch (err) {
+      console.error(err.code === 'EADDRINUSE' ? say.busy(PORT) : err.message);
+      process.exit(1);
+    }
+  },
+
+  async demo() {
+    await mustRun();
+    await post('/demo');
+    console.log(say.demo);
+  },
+
+  install() {
+    const result = installer.install({ settingsPath, answer: settings.load().answer });
+    console.log(say.installed(result.settingsPath));
+    if (result.backupPath) console.log(say.backup(result.backupPath));
+    console.log(say.installNext);
+  },
+
+  async uninstall() {
+    const result = installer.uninstall({ settingsPath });
+    console.log(result.removed || result.statusLineRemoved ? say.removed(result.removed, result.settingsPath) : say.noneFound);
+    if (require('../src/autostart').removeAutostart()) console.log(say.autostartGone);
+    if (await isRunning()) {
+      await post('/quit');
+      for (let i = 0; i < 30 && (await isRunning()); i++) await new Promise((r) => setTimeout(r, 100));
+      console.log(say.closed);
+    }
+    if (fs.existsSync(settings.HOME)) {
+      if (!flag('all')) console.log(say.dataKept(settings.HOME));
+      // Never delete a folder that is not plainly ours.
+      else if (!settings.ownsHome(settings.HOME)) console.log(say.dataOdd(settings.HOME));
+      else {
+        fs.rmSync(settings.HOME, { recursive: true, force: true });
+        console.log(say.dataGone(settings.HOME));
+      }
+    }
+    console.log(say.lastStep);
+  },
+
+  async status() {
+    const state = await portState();
+    console.log(state === 'open' ? say.open(PORT) : state === 'other' ? say.portTaken(PORT) : say.shut);
+    const data = await report(state);
+    if (data) for (const [name, d] of [[say.today, data.today], [say.week, data.week]]) console.log(dayLine(name, d));
+    if (reportHooks(installer.inspect({ settingsPath }))) console.log(say.runDoctor);
+    // Plan usage comes from Claude Code's status line, which only some
+    // Claude Code apps run (the terminal does; the desktop app does not).
+    const note = readHome('statusline-last.json');
+    console.log(note ? say.usageAt(new Date(note.at).toLocaleString(lang === 'pt' ? 'pt-BR' : undefined), note.limits) : say.usageNever);
+  },
+
+  // Finds what keeps the machine from working and puts it right.
+  async doctor() {
+    if (Number(process.versions.node.split('.')[0]) < 22) console.log(say.node(process.versions.node));
+    const check = installer.inspect({ settingsPath });
+    if (!check.version && !fs.existsSync(path.join(os.homedir(), '.claude'))) console.log(say.claudeNone);
+    else if (check.version && !installer.atLeast(check.version, installer.EVENTS.Interrupt)) console.log(say.claudeOld(check.version));
+    if (reportHooks(check)) {
+      if (check.error) return process.exit(1); // a broken file is yours to fix: nothing was changed
+      installer.install({ settingsPath, version: check.version || undefined, answer: settings.load().answer });
+      console.log(say.repaired);
+    } else console.log(say.allGood);
+    const state = await portState();
+    if (state === 'other') {
+      console.log(say.portTaken(PORT));
+      process.exit(1);
+    }
+    if (state === 'closed') {
+      console.log(say.openNow);
+      openMachine(false);
+      return;
+    }
+    console.log(say.open(PORT));
+    const data = await report(state);
+    if (data && !data.today.turns && !data.today.tools) console.log(say.noEvents);
+  },
+
+  async window(name) {
+    await mustRun();
+    // The desktop app opens its own window; with "ryoiki serve" use the browser.
+    const res = await post(`/window?name=${name}`);
+    if (res && res.ok) return console.log(say.window);
+    const url = `${URL_BASE}/${name}.html`;
+    const opener = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+    const child = spawn(opener[0], opener[1], { stdio: 'ignore', detached: true });
+    child.on('error', () => {});
+    child.unref();
+    console.log(url);
+  },
+};
+for (const name of ['settings', 'guide', 'data']) commands[name] = () => commands.window(name);
+commands.start = commands.tenkai;
+commands.stop = commands.kaijo;
+
+async function main() {
+  if (command !== 'window' && Object.hasOwn(commands, command)) return commands[command]();
+  if (!['help', '--help', '-h'].includes(command)) {
+    console.error(say.unknown(command));
+    process.exitCode = 1;
+  }
+  console.log(say.help(PORT));
 }
 
 main().catch((err) => {

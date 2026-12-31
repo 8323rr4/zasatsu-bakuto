@@ -90,6 +90,7 @@
       </div>
       <div class="badges">
         <span class="mode" id="mode" data-mode="normal">通常</span>
+        <span class="quiet" id="quiet" hidden></span>
         <span class="domain-state" id="domain-state">領域 未展開</span>
       </div>
     </header>
@@ -98,6 +99,7 @@
     <div class="calls" id="calls" role="alert" hidden>
       <b id="calls-title"></b><span class="why" id="calls-why"></span>
       <span class="what" id="calls-what"></span><small id="calls-more"></small>
+      <span class="answer" id="answer" hidden><button type="button" data-v="allow" id="answer-yes"></button><button type="button" data-v="deny" id="answer-no"></button></span>
     </div>
 
     <!-- The conversations playing this machine: one line each, newest first.

@@ -174,10 +174,17 @@ function stripOurHooks(hooks = {}) {
   return { hooks: out, removed };
 }
 
-function withOurHooks(settings, command = hookCommand(), events = eventsFor(null)) {
+// `answer`: permissions can be answered on the machine. Only then does the
+// permission hook hold Claude Code, for as long as the machine shows the
+// buttons; every other hook runs in the background.
+function withOurHooks(settings, command = hookCommand(), events = eventsFor(null), { answer = false } = {}) {
   const { hooks } = stripOurHooks(settings.hooks);
-  const handler = { type: 'command', command, async: true, timeout: 5 };
-  for (const event of events) (hooks[event] ||= []).push(TOOL_EVENTS.includes(event) ? { matcher: '*', hooks: [handler] } : { hooks: [handler] });
+  const background = { type: 'command', command, async: true, timeout: 5 };
+  const waiting = { type: 'command', command: `${command} --answer`, timeout: 40 };
+  for (const event of events) {
+    const handler = answer && event === 'PermissionRequest' ? waiting : background;
+    (hooks[event] ||= []).push(TOOL_EVENTS.includes(event) ? { matcher: '*', hooks: [handler] } : { hooks: [handler] });
+  }
   return { ...settings, hooks };
 }
 
@@ -198,7 +205,7 @@ function write(settingsPath, settings) {
 const ourHooksIn = (settings) =>
   Object.values(settings.hooks || {}).flat().flatMap((g) => (g && Array.isArray(g.hooks) ? g.hooks : [])).filter(isOurHook);
 
-function install({ settingsPath = defaultSettingsPath(), version = claudeVersion() } = {}) {
+function install({ settingsPath = defaultSettingsPath(), version = claudeVersion(), answer = false } = {}) {
   const { settings, existed } = readSettings(settingsPath);
   // The backup is the file as it was before Zasatsu Bakuto touched it:
   // installing again (after an update, say) keeps that one.
@@ -208,8 +215,19 @@ function install({ settingsPath = defaultSettingsPath(), version = claudeVersion
     const clean = !ourHooksIn(settings).length && !isOurStatusLine(settings.statusLine);
     if (clean || !fs.existsSync(backupPath)) fs.copyFileSync(settingsPath, backupPath);
   }
-  write(settingsPath, withOurStatusLine(withOurHooks(settings, hookCommand(), eventsFor(version))));
+  write(settingsPath, withOurStatusLine(withOurHooks(settings, hookCommand(), eventsFor(version), { answer })));
   return { settingsPath, backupPath, version, events: eventsFor(version) };
+}
+
+// Switches the permission hook between waiting for the machine and not.
+// Touches nothing when our hooks are not installed.
+function setAnswer(answer, { settingsPath = defaultSettingsPath() } = {}) {
+  const { settings } = readSettings(settingsPath);
+  const events = Object.keys(settings.hooks || {}).filter((e) => (Array.isArray(settings.hooks[e]) ? settings.hooks[e] : []).some((g) => g && Array.isArray(g.hooks) && g.hooks.some(isOurHook)));
+  if (!events.includes('PermissionRequest')) return false;
+  const next = withOurHooks(settings, hookCommand(), events, { answer });
+  if (JSON.stringify(next) !== JSON.stringify(settings)) write(settingsPath, next);
+  return true;
 }
 
 function uninstall({ settingsPath = defaultSettingsPath() } = {}) {
@@ -240,8 +258,11 @@ function inspect({ settingsPath = defaultSettingsPath(), version = claudeVersion
     .map((command) => (command.match(/node "([^"]+)"/) || [])[1])
     .filter(Boolean);
   const missing = [...new Set(scripts)].filter((file) => !fs.existsSync(file));
+  // Hooks of another copy of this app that still exists.
+  const here = __dirname.replace(/\\/g, '/');
+  const elsewhere = scripts.some((file) => path.dirname(file).replace(/\\/g, '/') !== here);
   const legacy = ours.filter((h) => LEGACY_MARKERS.some((m) => h.command.includes(m))).length;
-  return { settingsPath, hooks: ours.length, expected: eventsFor(version).length, version, statusLine, missing, legacy };
+  return { settingsPath, hooks: ours.length, expected: eventsFor(version).length, version, statusLine, missing, legacy, elsewhere };
 }
 
-module.exports = { eventsFor, claudeVersion, atLeast, EVENTS, install, uninstall, inspect, withOurHooks, stripOurHooks, hookCommand, statusLineCommand, withOurStatusLine, withoutOurStatusLine, MARKER, LEGACY_MARKERS };
+module.exports = { eventsFor, claudeVersion, atLeast, EVENTS, setAnswer, install, uninstall, inspect, withOurHooks, stripOurHooks, hookCommand, statusLineCommand, withOurStatusLine, withoutOurStatusLine, MARKER, LEGACY_MARKERS };

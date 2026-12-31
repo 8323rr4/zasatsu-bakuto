@@ -6,6 +6,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { classify } = require('./classify');
 const { createGame } = require('./game');
 const { createMachine, QUIET } = require('./machine');
@@ -13,6 +14,8 @@ const { createEach } = require('./each');
 const { createLinks } = require('./links');
 const { createDaily, dayKey } = require('./daily');
 const { createFeats } = require('./feats');
+const { createTerminals } = require('./terminal');
+const installer = require('./install');
 const { contextFrom } = require('./context');
 const { createSessions } = require('./sessions');
 const { demoScript, previewScript, seeded, DEMO_SEED } = require('./demo');
@@ -73,8 +76,11 @@ function createDomainServer({
   makeGame = (saved) => createGame({ saved }),
   each = createEach(),
   links = createLinks(),
+  terminals = createTerminals(),
+  setAnswer = installer.setAnswer, // rewrites our permission hook when "answer on the machine" changes
   onOpenLink = openExternal, // opens a claude:// link to a conversation
   onPointer = () => {}, // the desktop app lets clicks through while the pointer is over a line
+  isShown = () => true, // the desktop app: false while the machine is hidden
   onRaise = () => {}, // the desktop app brings the overlay to the front
 } = {}) {
   const clients = new Set();
@@ -146,16 +152,48 @@ function createDomainServer({
   let linesSentAt = Date.now();
   const LINES_REFRESH_MS = 30 * 1000;
 
+  const canOpen = (id) => links.has(id) || terminals.has(id);
+
+  // Permissions waiting for a click on the machine (only when you switched
+  // that on). The hook's own request is held open: a click answers it; with
+  // none in time, or once the conversation moves on, it is let go and Claude
+  // Code asks as usual. The machine only offers what it can show whole.
+  const ANSWER_MS = 30 * 1000;
+  const asks = new Map(); // conversation id -> { id, text, until, close }
+  function hold(session, text, res) {
+    release(session);
+    const ask = { id: randomUUID(), text, until: Date.now() + ANSWER_MS };
+    const timer = setTimeout(() => release(session, ask), ANSWER_MS);
+    ask.close = (body) => {
+      clearTimeout(timer);
+      if (res.writableEnded) return;
+      if (body) res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+      else res.writeHead(204).end();
+    };
+    res.on('close', () => release(session, ask)); // answered in the terminal meanwhile
+    asks.set(session, ask);
+  }
+  function release(session, only = asks.get(session), body = null) {
+    if (!only || asks.get(session) !== only) return;
+    asks.delete(session);
+    only.close(body);
+    broadcast(sessionsMessage());
+  }
+  const answerFor = (id) => {
+    const ask = asks.get(id);
+    return ask ? { id: ask.id, text: ask.text, until: ask.until } : null;
+  };
+
   // While the demo plays, its own conversation fills the lines.
   let demoSessions = null;
   function sessionsMessage() {
     linesSentAt = Date.now();
     if (demoSessions) {
       // …but a real conversation that needs you still shows.
-      const real = sessions.list().filter((s) => s.state === 'waiting').map((s) => ({ ...s, link: links.has(s.id) }));
+      const real = sessions.list().filter((s) => s.state === 'waiting').map((s) => ({ ...s, link: canOpen(s.id), answer: answerFor(s.id) }));
       return { type: 'sessions', list: [...real, ...demoSessions.list().map((s) => ({ ...s, link: false }))] };
     }
-    return { type: 'sessions', list: sessions.list().map((s) => ({ ...s, link: links.has(s.id) })) };
+    return { type: 'sessions', list: sessions.list().map((s) => ({ ...s, link: canOpen(s.id), answer: answerFor(s.id) })) };
   }
 
   function currentWho() {
@@ -252,6 +290,7 @@ function createDomainServer({
     if (!signal) return [];
     const startedAt = (sessions.find(signal.session) || {}).turnStartedAt;
     const { session, events } = machine.handle(signal);
+    if (signal.kind !== 'attention') release(session.id);
     // A repeated call for you, or a reminder, moves nothing.
     const quiet = session.repeat || QUIET.has(signal.kind);
     const own = each.handle(quiet ? { ...signal, kind: 'quiet' } : signal, session, sessions);
@@ -336,8 +375,28 @@ function createDomainServer({
     play(demo, previewScript(kind), kind === 'jackpot' ? 9000 : 4000);
   }
 
+  // Answers whether there was somewhere to go.
+  function openConversation(id) {
+    const link = links.linkFor(id);
+    if (link) onOpenLink(link);
+    else if (terminals.has(id)) terminals.show(id).then((ok) => ok || broadcast(sessionsMessage()));
+    else return false;
+    return true;
+  }
+
   function setConfig(patch) {
+    const answered = config.answer;
     config = settings.merge(config, patch);
+    if (config.answer !== answered) {
+      try {
+        // Without our permission hook there is nothing to answer.
+        if (!setAnswer(config.answer) && config.answer) log('the permission hook is not installed: run "ryoiki install"');
+      } catch (err) {
+        log(`could not change the permission hook: ${err.message}`);
+        config = settings.merge(config, { answer: answered });
+      }
+      if (!config.answer) for (const id of [...asks.keys()]) release(id);
+    }
     try {
       settings.save(config, configFile);
     } catch (err) {
@@ -414,6 +473,16 @@ function createDomainServer({
       return readJson(req, res, MAX_BODY, (body) => {
         if (!body) return res.writeHead(400).end();
         ingest(body);
+        const id = typeof body.session_id === 'string' ? body.session_id : null;
+        if (id && config.answer && clients.size && isShown() && url.searchParams.get('answer') === '1') {
+          const signal = classify(body);
+          if (signal && signal.reason === 'permission' && signal.whole) {
+            hold(id, signal.whole, res);
+            return broadcast(sessionsMessage());
+          }
+        }
+        // A terminal conversation: let the hook find its window, once.
+        if (id && ['SessionStart', 'UserPromptSubmit'].includes(body.hook_event_name) && !canOpen(id)) res.setHeader('X-Want-Window', '1');
         res.writeHead(204).end();
       });
     }
@@ -452,11 +521,29 @@ function createDomainServer({
       return res.writeHead(204).end();
     }
 
-    // Click on a conversation line: open that conversation in the Claude app.
+    if (req.method === 'POST' && url.pathname === '/terminal') {
+      return readJson(req, res, MAX_CONFIG_BODY, (body) => {
+        if (!body || !sessions.find(body.session) || !terminals.set(body.session, body)) return res.writeHead(400).end();
+        broadcast(sessionsMessage());
+        res.writeHead(204).end();
+      });
+    }
+
+    // A click on 許可 or 拒否.
+    if (req.method === 'POST' && url.pathname === '/answer') {
+      const found = [...asks].find(([, ask]) => ask.id === url.searchParams.get('id'));
+      const behavior = url.searchParams.get('behavior');
+      if (!found || !['allow', 'deny'].includes(behavior)) return res.writeHead(404).end();
+      release(found[0], found[1], { behavior });
+      return res.writeHead(204).end();
+    }
+
+    // Click on a conversation line: open that conversation in the Claude app,
+    // or bring its terminal forward.
     if (req.method === 'POST' && url.pathname === '/open') {
-      const link = links.linkFor(url.searchParams.get('session'));
-      if (!link) return res.writeHead(404).end();
-      onOpenLink(link);
+      const id = url.searchParams.get('session');
+      if (!canOpen(id)) return res.writeHead(404).end();
+      openConversation(id);
       return res.writeHead(204).end();
     }
 
@@ -589,7 +676,9 @@ function createDomainServer({
     config: () => config,
     usage: () => usageMessage().usage,
     stats: () => daily.report(),
-    linkFor: (id) => links.linkFor(id),
+    openConversation,
+    // Whoever has waited longest for you.
+    openWaiting: () => sessions.list().filter((s) => s.state === 'waiting').some((s) => openConversation(s.id)),
     listen: () =>
       new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -599,6 +688,7 @@ function createDomainServer({
       new Promise((resolve) => {
         demoTimers.forEach(clearTimeout);
         resolveTimers.forEach(clearTimeout);
+        for (const id of [...asks.keys()]) release(id);
         saveNow();
         clearInterval(ticker);
         for (const res of clients) res.end();

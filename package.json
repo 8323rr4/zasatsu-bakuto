@@ -32,10 +32,10 @@
     "record-demo": "node scripts/record-demo.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
-    "electron": "^33.0.0"
+    "electron": "^45.8.3"
   },
   "keywords": [
     "claude-code",

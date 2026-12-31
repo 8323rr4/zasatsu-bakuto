@@ -12,7 +12,7 @@
       settings: 'settings', game: 'Game', machine: 'On screen', corner: 'Corner', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right',
       size: 'Size', opacity: 'Opacity', idleDim: 'Dim after 90 s without activity', onTop: 'Always on top of other windows', calls: 'When to call you', notify: 'System notifications when an agent needs you, stops or goes silent', notifyWhen: 'When', notifyHidden: 'Machine discreet or hidden', notifyAlways: 'Always', notifyDone: 'When a turn ends', notifyLong: 'Over 1 min', notifyAll: 'Every one', appears: 'What appears',
       expansion: 'Domain Expansion 領域展開', jackpot: 'Jackpot 大当たり', full: 'Full screen', compact: 'On the machine', off: 'Off',
-      showCrest: 'Title and mode', showLamps: 'Lamps', showIndicators: '保留 / 疑似連 row', showTicker: 'Current tool', showStats: 'Counters', showUsage: 'Plan usage (session and week)', showDay: 'The day and goals', feats: 'Say it on the machine when a goal is reached', dataTitle: 'データ · Your data and goals', dataHint: 'The week, day by day, the last jackpots and the goals.', dataOpen: 'Open',
+      showCrest: 'Title and mode', showLamps: 'Lamps', showIndicators: '保留 / 疑似連 row', showTicker: 'Current tool', showStats: 'Counters', showUsage: 'Plan usage (session and week)', showDay: 'The day and goals', quiet: 'Quiet for a while', quietHint: 'No sound, no notifications and nothing full screen. It ends by itself.', quietOn: 'Quiet until {t}. Then everything comes back.', answer: 'Answer permissions on the machine', answerHint: 'Shows Allow and Deny with the whole request. Claude Code may wait for your click for up to 30 s before it asks as usual. Long requests are answered only there. Changes your Claude Code hooks; open conversations may need to be restarted.', shortcuts: 'Shortcuts: Ctrl+Alt+Z shows or hides the machine, Ctrl+Alt+X opens who waits for you', autostart: 'Open when Windows starts', feats: 'Say it on the machine when a goal is reached', dataTitle: 'データ · Your data and goals', dataHint: 'The week, day by day, the last jackpots and the goals.', dataOpen: 'Open',
       language: 'Language', translation: 'Translation under the Japanese', langAuto: 'Computer language', langJa: 'Japanese only (日本語のみ)',
       sound: 'Sound', volume: 'Volume', effects: 'Machine sounds', music: 'Music (the 4:11 round, and your own files)', muted: 'Mute everything',
       art: 'Your art and music', folder: 'Folder:',
@@ -32,7 +32,7 @@
       settings: 'configurações', game: 'Jogo', machine: 'Na tela', corner: 'Canto', tl: 'Superior esquerdo', tr: 'Superior direito', bl: 'Inferior esquerdo', br: 'Inferior direito',
       size: 'Tamanho', opacity: 'Opacidade', idleDim: 'Escurecer após 90 s sem atividade', onTop: 'Sempre na frente das outras janelas', calls: 'Quando chamar você', notify: 'Notificações do sistema quando um agente precisar de você, parar ou ficar mudo', notifyWhen: 'Quando', notifyHidden: 'Máquina discreta ou escondida', notifyAlways: 'Sempre', notifyDone: 'Quando um turno acaba', notifyLong: 'Mais de 1 min', notifyAll: 'Todos', appears: 'O que aparece',
       expansion: 'Expansão de Domínio 領域展開', jackpot: 'Jackpot 大当たり', full: 'Tela cheia', compact: 'Só na máquina', off: 'Desligado',
-      showCrest: 'Título e modo', showLamps: 'Luzes', showIndicators: 'Linha 保留 / 疑似連', showTicker: 'Ferramenta atual', showStats: 'Contadores', showUsage: 'Uso do plano (sessão e semana)', showDay: 'O dia e as metas', feats: 'Avisar na máquina quando uma meta for alcançada', dataTitle: 'データ · Seus dados e metas', dataHint: 'A semana, dia a dia, os últimos jackpots e as metas.', dataOpen: 'Abrir',
+      showCrest: 'Título e modo', showLamps: 'Luzes', showIndicators: 'Linha 保留 / 疑似連', showTicker: 'Ferramenta atual', showStats: 'Contadores', showUsage: 'Uso do plano (sessão e semana)', showDay: 'O dia e as metas', quiet: 'Silêncio por um tempo', quietHint: 'Sem som, sem notificações e nada em tela cheia. Acaba sozinho.', quietOn: 'Silêncio até {t}. Depois tudo volta.', answer: 'Responder permissões na máquina', answerHint: 'Mostra Permitir e Negar com o pedido inteiro. O Claude Code pode esperar seu clique por até 30 s antes de perguntar como sempre. Pedidos longos só são respondidos lá. Muda os hooks do Claude Code; conversas abertas podem precisar ser reiniciadas.', shortcuts: 'Atalhos: Ctrl+Alt+Z mostra ou esconde a máquina, Ctrl+Alt+X abre quem espera você', autostart: 'Abrir com o Windows', feats: 'Avisar na máquina quando uma meta for alcançada', dataTitle: 'データ · Seus dados e metas', dataHint: 'A semana, dia a dia, os últimos jackpots e as metas.', dataOpen: 'Abrir',
       language: 'Idioma', translation: 'Tradução embaixo do japonês', langAuto: 'Idioma do computador', langJa: 'Só japonês (日本語のみ)',
       sound: 'Som', volume: 'Volume', effects: 'Sons da máquina', music: 'Música (rodada de 4:11 e seus arquivos)', muted: 'Silenciar tudo',
       art: 'Sua arte e música', folder: 'Pasta:',
@@ -89,7 +89,14 @@
     $('onTop').checked = config.onTop !== false;
     $('notify').checked = config.notify !== false;
     $('feats').checked = config.feats !== false;
-    document.querySelectorAll('.seg').forEach((seg) => {
+    $('answer').checked = config.answer === true;
+    $('shortcuts').checked = config.shortcuts !== false;
+    $('autostart').checked = config.autostart === true;
+    $('autostart-row').hidden = !/Windows/.test(navigator.userAgent);
+    const quiet = config.quietUntil > Date.now();
+    $('quiet').querySelector('[data-min="0"]').setAttribute('aria-pressed', String(!quiet));
+    $('quiet-hint').textContent = quiet ? words.quietOn.replace('{t}', new Date(config.quietUntil).toLocaleTimeString(document.documentElement.lang === 'pt' ? 'pt-BR' : [], { hour: '2-digit', minute: '2-digit' })) : words.quietHint;
+    document.querySelectorAll('.seg[data-key]').forEach((seg) => {
       seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(config[seg.dataset.key]))));
     });
     document.querySelectorAll('[data-show]').forEach((c) => { c.checked = config.show[c.dataset.show]; });
@@ -142,9 +149,14 @@
   }
   $('idleDim').addEventListener('change', () => save({ idleDim: $('idleDim').checked }));
   $('onTop').addEventListener('change', () => save({ onTop: $('onTop').checked }));
+  for (const id of ['answer', 'shortcuts', 'autostart']) $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
+  $('quiet').addEventListener('click', (ev) => {
+    const min = ev.target.closest('button')?.dataset.min;
+    if (min !== undefined) save({ quietUntil: Number(min) ? Date.now() + Number(min) * 60000 : 0 });
+  });
   $('feats').addEventListener('change', () => save({ feats: $('feats').checked }));
   $('notify').addEventListener('change', () => save({ notify: $('notify').checked }));
-  document.querySelectorAll('.seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg[data-key]').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const value = 'num' in seg.dataset && b.dataset.v !== 'all' ? Number(b.dataset.v) : b.dataset.v;
     config[seg.dataset.key] = value;
     render();

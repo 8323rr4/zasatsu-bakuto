@@ -49,6 +49,11 @@ const DEFAULTS = {
   notifyDone: 'long', // a turn that ended: off | long (it ran a minute or more) | all
   feats: true, // say it on the machine when a goal is reached (see feats.js)
   muted: false,
+  quietUntil: 0, // no sound, no notifications and nothing full screen until then (ms)
+  answer: false, // answer permission requests on the machine (see asks in server.js)
+  shortcuts: true, // Ctrl+Alt+Z shows or hides the machine, Ctrl+Alt+X opens who waits for you
+  display: 0, // 0: the main screen · 1, 2…: that one, counted from the left
+  autostart: false, // Windows: open the domain when you sign in
   discreet: false, // one switch for work: mini, silent, nothing full screen
   show: { crest: true, lamps: true, indicators: true, ticker: true, stats: true, day: true, usage: true },
   sound: { volume: 0.6, effects: true, music: true, voice: true },
@@ -69,6 +74,7 @@ const ENUMS = {
   notifyWhen: ['hidden', 'always'],
   notifyDone: ['off', 'long', 'all'],
 };
+const QUIET_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 const RANGES = { scale: [0.3, 2], opacity: [0.3, 1], volume: [0, 1] };
 
 function clean(input) {
@@ -79,7 +85,9 @@ function clean(input) {
     const n = Number(src[key]);
     if (Number.isFinite(n)) out[key] = Math.min(RANGES[key][1], Math.max(RANGES[key][0], n));
   }
-  for (const key of ['idleDim', 'onTop', 'notify', 'feats', 'muted', 'discreet']) if (typeof src[key] === 'boolean') out[key] = src[key];
+  for (const key of ['idleDim', 'onTop', 'notify', 'feats', 'muted', 'discreet', 'answer', 'shortcuts', 'autostart']) if (typeof src[key] === 'boolean') out[key] = src[key];
+  if (Number.isFinite(src.quietUntil) && src.quietUntil > 0) out.quietUntil = Math.min(Math.round(src.quietUntil), Date.now() + QUIET_MAX_MS);
+  if (Number.isInteger(src.display) && src.display >= 0 && src.display <= 9) out.display = src.display;
   if (src.lines === 'all' || (Number.isInteger(src.lines) && src.lines > 3)) out.lines = 'all';
   else if (Number.isInteger(src.lines) && src.lines >= 0) out.lines = src.lines;
   for (const key of Object.keys(DEFAULTS.show)) {
@@ -117,4 +125,12 @@ function save(config, file = CONFIG_FILE) {
   fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-module.exports = { migrateHome, LEGACY_HOME, DEFAULTS, HOME, CONFIG_FILE, clean, merge, load, save };
+// Whether a folder is ours to delete: the default one, or one that holds
+// nothing but files this app writes.
+const OUR_FILES = new Set(['config.json', 'machine.json', 'daily.json', 'feats.json', 'custom', 'statusline-last.json', 'sound-log.json']);
+function ownsHome(dir) {
+  if (path.resolve(dir) === path.join(os.homedir(), '.zasatsu-bakuto')) return true;
+  return fs.readdirSync(dir).every((name) => OUR_FILES.has(name));
+}
+
+module.exports = { ownsHome, migrateHome, LEGACY_HOME, DEFAULTS, HOME, CONFIG_FILE, clean, merge, load, save };

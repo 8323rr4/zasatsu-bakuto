@@ -75,6 +75,8 @@
         </div>
       </div>
       <label class="row"><span class="label" data-t="opacity">Opacity</span><input type="range" id="opacity" min="30" max="100" step="5"><output id="opacity-out"></output></label>
+      <label class="row check"><input type="checkbox" id="shortcuts"><span data-t="shortcuts">Shortcuts</span></label>
+      <label class="row check" id="autostart-row" hidden><input type="checkbox" id="autostart"><span data-t="autostart">Open when Windows starts</span></label>
       <label class="row check"><input type="checkbox" id="onTop"><span data-t="onTop">Always on top of other windows</span></label>
       <label class="row check"><input type="checkbox" id="idleDim"><span data-t="idleDim">Dim after 90 s without activity</span></label>
     </section>
@@ -97,6 +99,17 @@
           <button type="button" data-v="all" data-t="notifyAll">Every one</button>
         </div>
       </div>
+      <div class="row">
+        <span class="label" data-t="quiet">Quiet for a while</span>
+        <div class="seg" id="quiet">
+          <button type="button" data-min="0" data-t="off">Off</button>
+          <button type="button" data-min="30">30 min</button>
+          <button type="button" data-min="60">1 h</button>
+          <button type="button" data-min="120">2 h</button>
+        </div>
+      </div>
+      <p class="hint" id="quiet-hint"></p>
+      <label class="row check"><input type="checkbox" id="answer"><span><b data-t="answer">Answer permissions on the machine</b><br><small data-t="answerHint"></small></span></label>
     </section>
 
     <section>
