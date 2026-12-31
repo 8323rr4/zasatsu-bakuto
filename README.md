@@ -31,7 +31,7 @@ O Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) é uma pequena máquina de 
     <td align="center" width="20%"><h3>4:11</h3><sub>de rodada quando os testes verdes dão o 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>executores de teste reconhecidos, no Bash e no PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>eventos do agente saindo do seu PC: tudo em 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>143</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
+    <td align="center" width="20%"><h3>147</h3><sub>testes rodando no Linux, Windows e macOS</sub></td>
   </tr>
 </table>
 
@@ -147,7 +147,7 @@ A linha de status do Claude Code recebe o uso do seu plano, e a máquina mostra 
 
 ### Som e movimento
 
-O app não traz gravações de máquinas reais. Ele sintetiza os sons de um salão de pachinko: o **キュイン** subindo num efeito dourado ou arco-íris, a chuva de bolinhas de aço, a fanfarra do jackpot e a batida da porta de シャッター. Cada modo tem o seu som (sinos no 確変, trilhos no 時短), e os 4:11 tocam uma **música composta para este projeto**, que abaixa depois de meio minuto. O **locutor japonês** anuncia リーチ!, 大当たり! e 確定! com uma voz japonesa instalada no computador (no Windows: Configurações → Hora e idioma → Fala → Adicionar vozes → Japonês).
+Os sons são os de um salão de pachinko, criados do zero para este projeto: o **キュイン** subindo num efeito dourado ou arco-íris, a fanfarra do jackpot, a batida da porta de シャッター. Nada é gravação de máquina real nem da obra. Cada modo tem o seu som (sinos no 確変), e os 4:11 tocam uma **música inteira composta para este projeto**, que termina junto com a rodada e abaixa depois de meio minuto. O que se repete recua: quanto mais giros no último minuto, mais baixos eles ficam, e a batida de um リーチ longo some aos poucos. O **locutor japonês** anuncia リーチ!, 大当たり! e 確定! com uma voz japonesa instalada no computador (no Windows: Configurações → Hora e idioma → Fala → Adicionar vozes → Japonês).
 
 A **Expansão de Domínio inteligente** (padrão) abre em tela cheia na primeira vez e depois de 10 minutos parado; nas outras vezes, só na máquina. Se o sistema pede menos movimento, os efeitos ficam na máquina e nada treme ou pisca forte.
 
@@ -166,7 +166,7 @@ Vale `.png .jpg .webp .gif` para imagens e `.mp3 .ogg .wav .m4a` para áudio.
 | `intro.png` | Arte de fundo atrás do 坐殺博徒 |
 | `jackpot.png` | Arte na tela do jackpot |
 | `reel-1.png` … `reel-7.png` | Arte de cada número dos rolos |
-| `expand`, `riichi`, `kyuin`, `door`, `ball`, `consec`, `kakutei`, `jackpot`, `miss`, `heal` | Troca o som embutido daquele evento |
+| `expand`, `riichi`, `kyuin`, `door`, `ball`, `consec`, `kakutei`, `jackpot`, `miss`, `heal`, `shatter`, `rewind` | Troca o som embutido daquele evento |
 
 </details>
 
@@ -331,7 +331,7 @@ Batizado em homenagem à Expansão de Domínio de Kinji Hakari em Jujutsu Kaisen
 
 ## Aviso
 
-Projeto de fã, sem vínculo com Jujutsu Kaisen, Gege Akutami, Shueisha ou MAPPA, nem com a Anthropic (Claude e Claude Code são marcas da Anthropic). Não inclui nenhuma arte ou música oficial: as cenas, o ícone e a música foram feitos para este projeto e os sons são sintetizados. As fontes Dela Gothic One e Yuji Boku têm licença aberta (OFL, em `public/fonts/OFL.txt`). Arquivos que você adicionar à pasta `custom` ficam só na sua máquina, e você é responsável por ter os direitos sobre eles.
+Projeto de fã, sem vínculo com Jujutsu Kaisen, Gege Akutami, Shueisha ou MAPPA, nem com a Anthropic (Claude e Claude Code são marcas da Anthropic). Não inclui nenhuma arte ou música oficial: as cenas, o ícone e a música foram feitos para este projeto, assim como os sons (`npm run sounds` gera todos de novo, a partir de `scripts/sounds/`). As fontes Dela Gothic One e Yuji Boku têm licença aberta (OFL, em `public/fonts/OFL.txt`). Arquivos que você adicionar à pasta `custom` ficam só na sua máquina, e você é responsável por ter os direitos sobre eles.
 
 ## Licença
 

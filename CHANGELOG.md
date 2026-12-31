@@ -23,7 +23,8 @@ Closer to the manga, and more use while you work.
 * A confirmed jackpot is confirmed: red tests only put it off until the next green ones.
 * Builds and checks play a リーチ, and notices can develop into one by themselves.
 * Each リーチ tells its story in three beats, drawn for this project. The opening starts at the hand sign, the rules arrive as a flood of useless detail, balls hit the machine, and each mode has its own weather and sound.
-* The 4:11 round plays music written for this project (your `round.mp3` still wins).
+* Every sound was made again: layered, in stereo, in a room and in one key, instead of single beeps. The reels tap soft notes instead of rattling, and get softer the more they spin.
+* The 4:11 round plays a whole song written for this project, which ends with the round (your `round.mp3` still wins).
 
 ### The hall's counter
 

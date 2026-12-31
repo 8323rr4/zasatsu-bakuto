@@ -176,260 +176,14 @@
     });
   }
 
-  // ---------- Sound ----------
-  // Synthesised in the spirit of a pachinko hall: steel-ball clatter, the
-  // rising "kyuin" of a hot effect, a brassy jackpot fanfare. Every event
-  // can be replaced by your own file in the custom folder (see README).
-  const sound = {
-    ctx: null,
-    muted: false,
-    volume: 0.6,
-    noise: null,
-    // Every sound goes through one master volume, so muting silences what is
-    // already scheduled too (a fanfare or ball clatter can be queued seconds
-    // ahead), not only what starts afterwards.
-    master: null,
-    files: new Set(), // your own sound files that are playing
-    setMuted(muted) {
-      this.muted = muted;
-      if (this.master) {
-        const t = this.ctx.currentTime;
-        this.master.gain.cancelScheduledValues(t);
-        this.master.gain.setValueAtTime(muted ? 0 : 1, t);
-      }
-      if (!muted) return;
-      for (const a of this.files) a.pause();
-      this.files.clear();
-      if ('speechSynthesis' in window) speechSynthesis.cancel();
-    },
-    unlock() {
-      if (!this.ctx) {
-        try { this.ctx = new AudioContext(); } catch { return; }
-        this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 1;
-        this.master.connect(this.ctx.destination);
-        const len = this.ctx.sampleRate;
-        this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-        const d = this.noise.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      }
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-    },
-    ready() {
-      if (this.muted) return false;
-      this.unlock();
-      return Boolean(this.ctx);
-    },
-    out(vol) {
-      const gain = this.ctx.createGain();
-      gain.gain.value = vol * this.volume * 1.25;
-      gain.connect(this.master);
-      return gain;
-    },
-    tone(freq, dur, { type = 'square', vol = 0.04, at = 0, to, vibrato, filter } = {}) {
-      if (!this.ready()) return;
-      const t = this.ctx.currentTime + at;
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t);
-      if (to) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
-      if (vibrato) {
-        const lfo = this.ctx.createOscillator();
-        const depth = this.ctx.createGain();
-        lfo.frequency.value = vibrato[0];
-        depth.gain.value = vibrato[1];
-        lfo.connect(depth).connect(osc.frequency);
-        lfo.start(t);
-        lfo.stop(t + dur + 0.05);
-      }
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.exponentialRampToValueAtTime(1, t + 0.008);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      let node = osc.connect(env);
-      if (filter) {
-        const f = this.ctx.createBiquadFilter();
-        f.type = 'lowpass';
-        f.frequency.value = filter;
-        node = node.connect(f);
-      }
-      node.connect(this.out(vol));
-      osc.start(t);
-      osc.stop(t + dur + 0.05);
-    },
-    hiss(dur, { at = 0, vol = 0.05, type = 'bandpass', freq = 4000, q = 6 } = {}) {
-      if (!this.ready()) return;
-      const t = this.ctx.currentTime + at;
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noise;
-      const f = this.ctx.createBiquadFilter();
-      f.type = type;
-      f.frequency.value = freq;
-      f.Q.value = q;
-      const env = this.ctx.createGain();
-      env.gain.setValueAtTime(1, t);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(f).connect(env).connect(this.out(vol));
-      src.start(t, Math.random() * 0.5);
-      src.stop(t + dur + 0.02);
-    },
-    // Your own file for this event, if there is one.
-    file(name) {
-      const url = custom.sound(name);
-      if (!url || this.muted) return false;
-      const a = new Audio(url);
-      a.volume = this.volume;
-      this.files.add(a);
-      a.addEventListener('ended', () => this.files.delete(a), { once: true });
-      a.play().catch(() => {});
-      return true;
-    },
-
-    // Steel balls rattling through the machine (じゃらじゃら).
-    clatter(seconds, perSecond = 40, vol = 0.05) {
-      const n = Math.round(seconds * perSecond);
-      for (let i = 0; i < n; i++) {
-        this.hiss(0.02 + Math.random() * 0.03, { at: Math.random() * seconds, vol: vol * (0.5 + Math.random()), freq: 3000 + Math.random() * 4000, q: 10 });
-      }
-    },
-    // Each mode has its own sound, so you hear where the machine is: the
-    // quiet station, bells climbing in 確変, wheels over the joints in 時短.
-    spin(mode) {
-      if (mode === 'increased') [1319, 1568, 1976].forEach((f, i) => this.tone(f, 0.12, { type: 'triangle', vol: 0.035, at: i * 0.055 }));
-      else if (mode === 'faster') [0, 0.07, 0.24, 0.31].forEach((at) => this.hiss(0.05, { at, vol: 0.06, type: 'lowpass', freq: 520, q: 2 }));
-    },
-    modeIn(mode) {
-      if (mode === 'increased') [659, 831, 988, 1319, 1661].forEach((f, i) => this.tone(f, i === 4 ? 0.7 : 0.14, { type: 'square', vol: 0.032, at: i * 0.09, filter: 4200 }));
-      else if (mode === 'faster') [784, 988, 784, 988].forEach((f, i) => this.tone(f, 0.2, { type: 'sine', vol: 0.05, at: i * 0.2 }));
-      else [659, 523, 392].forEach((f, i) => this.tone(f, 0.4, { type: 'sine', vol: 0.045, at: i * 0.22 }));
-    },
-    feat() { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.045, at: i * 0.08 })); },
-    tick() { this.hiss(0.012, { vol: 0.03, type: 'highpass', freq: 5000, q: 1 }); },
-    clack() {
-      this.hiss(0.04, { vol: 0.12, freq: 1800, q: 3 });
-      this.tone(160, 0.07, { type: 'triangle', vol: 0.1, to: 80 });
-    },
-    // The rising "kyuin" a machine makes for a hot notice.
-    kyuin(level = 1) {
-      if (this.file('kyuin')) return;
-      const top = 2400 + level * 400;
-      this.tone(700, 0.32, { type: 'square', vol: 0.035, to: top, vibrato: [28, 40], filter: 5000 });
-      this.tone(1050, 0.32, { type: 'sine', vol: 0.03, to: top * 1.5, at: 0.02 });
-      this.tone(top, 0.35, { type: 'sine', vol: 0.025, at: 0.3, vibrato: [8, 30] });
-    },
-    expand() {
-      if (this.file('expand')) return;
-      this.tone(55, 2.2, { type: 'sine', vol: 0.4, to: 40 });
-      this.hiss(1.6, { vol: 0.05, type: 'lowpass', freq: 600, q: 0.7, at: 0.05 });
-      [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.6, { type: 'sine', vol: 0.04, at: 1.3 + i * 0.12 }));
-      this.tone(40, 0.5, { type: 'square', vol: 0.12, at: 2.95, to: 30, filter: 400 });
-    },
-    // Shutter doors: a heavy sliding clank (ガシャン).
-    door(color) {
-      if (this.file('door')) return;
-      this.hiss(0.25, { vol: 0.06, type: 'lowpass', freq: 900, q: 0.8 });
-      this.hiss(0.08, { vol: 0.12, freq: 1300, q: 4, at: 0.26 });
-      this.tone(70, 0.18, { type: 'square', vol: 0.08, at: 0.26, filter: 300 });
-      if (color === 'gold' || color === 'rainbow') this.kyuin(color === 'rainbow' ? 3 : 2);
-    },
-    // Reserve ball: a bright "chin", higher for hotter colours.
-    ball(color) {
-      if (this.file('ball')) return;
-      const f = { green: 2093, red: 2637, gold: 3136, rainbow: 3520 }[color] || 2093;
-      this.tone(f, 0.18, { type: 'sine', vol: 0.05 });
-      this.tone(f * 2.01, 0.12, { type: 'sine', vol: 0.02 });
-      if (color === 'gold' || color === 'rainbow') this.kyuin(color === 'rainbow' ? 3 : 2);
-    },
-    consec(n) {
-      if (this.file('consec')) return;
-      for (let i = 0; i < n; i++) this.tone(660 + i * 165, 0.1, { type: 'square', vol: 0.035, at: i * 0.1, filter: 3500 });
-      this.hiss(0.15, { vol: 0.05, type: 'highpass', freq: 3000, q: 0.7, at: n * 0.1 });
-    },
-    riichi() {
-      if (this.file('riichi')) return;
-      this.kyuin(1);
-      this.tone(196, 0.35, { type: 'sawtooth', vol: 0.06, at: 0.32, filter: 1200 });
-      this.tone(294, 0.35, { type: 'sawtooth', vol: 0.05, at: 0.32, filter: 1200 });
-    },
-    tension() {
-      this.tone(70, 0.18, { type: 'sine', vol: 0.32 });
-      this.tone(70, 0.18, { type: 'sine', vol: 0.24, at: 0.22 });
-    },
-    swarm() { this.clatter(1.2, 18, 0.04); this.tone(520, 1.1, { type: 'triangle', vol: 0.03, to: 880 }); },
-    cutin() {
-      this.hiss(0.3, { vol: 0.07, type: 'highpass', freq: 2000, q: 0.7 });
-      this.tone(90, 0.25, { type: 'square', vol: 0.1, at: 0.15, filter: 400 });
-    },
-    // Jackpot fanfare.
-    jackpot() {
-      if (this.file('jackpot')) return;
-      const brass = (f, at, dur) => this.tone(f, dur, { type: 'sawtooth', vol: 0.045, at, filter: 2600 });
-      [[523, 659, 784], [587, 740, 880], [659, 831, 988]].forEach((chord, i) => chord.forEach((f) => brass(f, i * 0.16, 0.16)));
-      [523, 659, 784, 1047].forEach((f) => brass(f, 0.5, 1.4));
-      for (let i = 0; i < 8; i++) this.tone(2637, 0.15, { type: 'sine', vol: 0.03, at: 0.6 + i * 0.18 });
-    },
-    // The barrier breaking: a crack, then glassy shards.
-    shatter() {
-      if (this.file('shatter')) return;
-      this.hiss(0.08, { vol: 0.16, type: 'highpass', freq: 1800, q: 0.7 });
-      this.tone(90, 0.3, { type: 'square', vol: 0.1, filter: 500 });
-      for (let i = 0; i < 14; i++) {
-        this.tone(2400 + Math.random() * 3200, 0.12 + Math.random() * 0.2, { type: 'sine', vol: 0.025, at: 0.04 + Math.random() * 0.5 });
-      }
-      this.hiss(0.6, { vol: 0.05, type: 'highpass', freq: 5000, q: 0.5, at: 0.05 });
-    },
-    miss() {
-      if (this.file('miss')) return;
-      this.tone(520, 0.7, { type: 'sine', vol: 0.09, to: 140, vibrato: [7, 25] });
-    },
-    // A blow, then the tape running backwards.
-    hit() {
-      this.hiss(0.1, { vol: 0.14, type: 'lowpass', freq: 700, q: 0.8 });
-      this.tone(110, 0.22, { type: 'square', vol: 0.09, to: 45, filter: 500 });
-    },
-    rewind() {
-      if (this.file('rewind')) return;
-      this.tone(300, 0.45, { type: 'sawtooth', vol: 0.04, to: 1500, vibrato: [34, 60], filter: 2600 });
-      this.hiss(0.45, { vol: 0.05, type: 'bandpass', freq: 2200, q: 2 });
-    },
-    heal() {
-      if (this.file('heal')) return;
-      [523, 784, 1047, 1568].forEach((f, i) => this.tone(f, 0.25, { type: 'sine', vol: 0.05, at: i * 0.06 }));
-      this.hiss(0.5, { vol: 0.03, type: 'highpass', freq: 6000, q: 0.7 });
-    },
-    bonus() { this.tone(988, 0.07, { vol: 0.04, filter: 4000 }); this.tone(1319, 0.3, { vol: 0.04, at: 0.07, filter: 4000 }); this.clatter(0.6, 30, 0.035); },
-    kakutei() {
-      if (this.file('kakutei')) return;
-      this.kyuin(3);
-      for (let i = 0; i < 6; i++) this.tone(1568 + i * 220, 0.1, { type: 'square', vol: 0.035, at: 0.35 + i * 0.05, filter: 5000 });
-    },
-    done() { this.tone(784, 0.16, { type: 'sine', vol: 0.05 }); this.tone(1175, 0.3, { type: 'sine', vol: 0.05, at: 0.12 }); },
-    chime() { this.tone(988, 0.3, { type: 'sine', vol: 0.08 }); this.tone(1319, 0.5, { type: 'sine', vol: 0.08, at: 0.16 }); },
-    close() { this.tone(196, 0.9, { type: 'triangle', vol: 0.08, to: 98 }); },
-
-    // Optional announcer, using a Japanese voice installed on the computer.
-    voiceOn: true,
-    jaVoice: null,
-    say(text) {
-      if (this.muted || !this.voiceOn || !('speechSynthesis' in window)) return;
-      if (!this.jaVoice) this.jaVoice = speechSynthesis.getVoices().find((v) => /^ja/i.test(v.lang)) || null;
-      if (!this.jaVoice) return;
-      const u = new SpeechSynthesisUtterance(text);
-      u.voice = this.jaVoice;
-      u.lang = this.jaVoice.lang;
-      u.rate = 1.15;
-      u.pitch = 1.3;
-      u.volume = Math.min(1, this.volume * 1.2);
-      speechSynthesis.cancel();
-      speechSynthesis.speak(u);
-    },
-  };
+  // ---------- Sound (see sound.js) ----------
+  // Every event can be replaced by your own file in the custom folder.
+  const sound = window.MachineSound.create((name) => custom.sound(name));
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { sound.jaVoice = null; };
 
   // ---------- Your own art and music (~/.zasatsu-bakuto/custom) ----------
   // The app ships no official assets. People who own them can drop files in
   // the custom folder; see README.
-  const OWN_MUSIC = 0.5; // the machine's own music sits under everything else
   const AUDIO_EXT = /\.(mp3|ogg|wav|m4a)$/i;
   const custom = {
     images: new Map(), // base name -> url
@@ -465,7 +219,7 @@
     play(key, { until, from = 0 } = {}) {
       const url = this.sounds.get(key);
       if (!musicOn()) return;
-      // Without a file of yours, the machine plays its own music (music.js).
+      // Without a file of yours, the machine plays its own music (sound.js).
       if (!url && key === 'round') return this.own(until, from);
       if (!url) return;
       this.stop(key);
@@ -483,22 +237,19 @@
       // Only stop this very song: a later round may have started another one.
       if (until) setTimeout(() => this.audio.get(key) === a && this.stop(key), Math.max(0, until - Date.now()));
     },
-    synth: null,
+    song: window.MachineSound.song(),
     own(until, from) {
-      sound.unlock();
-      if (!sound.ctx) return;
-      if (!this.synth) this.synth = window.RoundMusic.create(sound.ctx, sound.ctx.destination);
-      this.synth.start(cfg.sound.volume * OWN_MUSIC, from);
-      clearTimeout(this.synthEnd);
-      if (until) this.synthEnd = setTimeout(() => this.synth.stop(), Math.max(0, until - Date.now()));
+      this.song.start(cfg.sound.volume, from);
+      clearTimeout(this.songEnd);
+      if (until) this.songEnd = setTimeout(() => this.song.stop(), Math.max(0, until - Date.now()) + 400);
     },
-    playing(key) { return this.audio.has(key) || (key === 'round' && Boolean(this.synth && this.synth.playing())); },
+    playing(key) { return this.audio.has(key) || (key === 'round' && this.song.playing()); },
     setVolume(v) {
       for (const a of this.audio.values()) a.volume = v;
-      if (this.synth) this.synth.setVolume(v * OWN_MUSIC);
+      this.song.setVolume(v);
     },
     stop(key) {
-      if (key === 'round' && this.synth) this.synth.stop();
+      if (key === 'round') this.song.stop();
       const a = this.audio.get(key);
       if (a) a.pause();
       this.audio.delete(key);
@@ -513,7 +264,7 @@
   // on with ZASATSU_SOUND_LOG=1 (sent in the hello message).
   let soundLogOn = false;
   const soundLog = [];
-  const INTERNAL = new Set(['out', 'tone', 'hiss', 'ready', 'unlock', 'setMuted', 'tick']);
+  const INTERNAL = new Set(['play', 'load', 'own', 'file', 'calm', 'hot', 'notice', 'ready', 'unlock', 'setMuted']);
   for (const [name, fn] of Object.entries(sound)) {
     if (typeof fn !== 'function' || INTERNAL.has(name)) continue;
     sound[name] = function logged(...args) {
@@ -566,7 +317,6 @@
     const every = speed === 'fast' ? 55 : 170;
     spinners.set(reel, setInterval(() => {
       setSymbol(reel, rand7());
-      if (speed === 'fast' && reel === reels[0]) sound.tick();
     }, every));
   }
   function stopTimer(reel) {
@@ -579,11 +329,12 @@
     setSymbol(reel, s);
     void reel.offsetWidth;
     reel.classList.add('land');
-    sound.clack();
+    sound.stop(currentMode);
   }
   async function spinAll(symbols, { stopAt = 3 } = {}) {
     const faster = currentMode === 'faster';
     reels.forEach((r) => startSpin(r));
+    sound.reels();
     await sleep(faster ? 220 : 420);
     for (let i = 0; i < stopAt; i++) {
       land(reels[i], symbols[i]);
@@ -1310,8 +1061,9 @@
   // ---------- Riichi helpers ----------
   function startTension() {
     clearInterval(tensionTimer);
-    sound.tension();
-    tensionTimer = setInterval(() => sound.tension(), 1100);
+    let beat = 0;
+    sound.tension(beat);
+    tensionTimer = setInterval(() => sound.tension(++beat), 1100);
   }
   function stopTension() {
     clearInterval(tensionTimer);
@@ -1462,7 +1214,6 @@
         await sleep(reduced() ? 0 : 420);
       }
       applyStage(e.stage);
-      sound.spin(currentMode);
       await spinAll(e.reels);
       if (COLOR_CALL[color]) say(COLOR_CALL[color]);
       if (e.jitanEnded) showPop('close', 'jitanEnd');

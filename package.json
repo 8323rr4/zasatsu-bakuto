@@ -28,6 +28,7 @@
     "test": "node --test",
     "icon": "electron scripts/render-icon.js",
     "fonts": "node scripts/build-fonts.js",
+    "sounds": "node --max-old-space-size=8000 scripts/build-sounds.js",
     "page": "node scripts/build-page.js",
     "record-demo": "node scripts/record-demo.js"
   },

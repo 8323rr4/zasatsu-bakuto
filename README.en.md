@@ -31,7 +31,7 @@ Zasatsu Bakuto (坐殺博徒, *Idle Death Gamble*) is a small pachinko machine t
     <td align="center" width="20%"><h3>4:11</h3><sub>round when green tests hit the 大当たり</sub></td>
     <td align="center" width="20%"><h3>30+</h3><sub>test runners recognized, in Bash and PowerShell</sub></td>
     <td align="center" width="20%"><h3>0</h3><sub>agent events leaving your PC: everything on 127.0.0.1</sub></td>
-    <td align="center" width="20%"><h3>143</h3><sub>tests running on Linux, Windows and macOS</sub></td>
+    <td align="center" width="20%"><h3>147</h3><sub>tests running on Linux, Windows and macOS</sub></td>
   </tr>
 </table>
 
@@ -147,7 +147,7 @@ Claude Code's status line receives your plan usage, and the machine shows it as 
 
 ### Sound and motion
 
-The app ships no recordings of real machines. It synthesises the sounds of a pachinko parlour: the rising **キュイン** on a gold or rainbow effect, the rain of steel balls, the jackpot fanfare and the clank of the シャッター door. Each mode sounds different (bells in 確変, rails in 時短), and the 4:11 round plays **music composed for this project**, which drops to the background after half a minute. The **Japanese announcer** calls out リーチ!, 大当たり! and 確定! with a Japanese voice installed on the computer (on Windows: Settings → Time & language → Speech → Add voices → Japanese).
+The sounds are those of a pachinko parlour, made from scratch for this project: the rising **キュイン** on a gold or rainbow effect, the jackpot fanfare, the clank of the シャッター door. Nothing is a recording of a real machine or of the series. Each mode sounds different (bells in 確変), and the 4:11 round plays **a whole song composed for this project**, which ends with the round and drops to the background after half a minute. What repeats steps back: the more spins in the last minute, the softer they are, and the heartbeat of a long リーチ fades away. The **Japanese announcer** calls out リーチ!, 大当たり! and 確定! with a Japanese voice installed on the computer (on Windows: Settings → Time & language → Speech → Add voices → Japanese).
 
 The **smart Domain Expansion** (default) opens full screen the first time and after 10 quiet minutes; otherwise it plays on the machine. If your system asks for less motion, effects stay on the machine and nothing shakes or flashes hard.
 
@@ -166,7 +166,7 @@ Any of `.png .jpg .webp .gif` for images and `.mp3 .ogg .wav .m4a` for audio.
 | `intro.png` | Background art behind 坐殺博徒 |
 | `jackpot.png` | Art on the jackpot screen |
 | `reel-1.png` … `reel-7.png` | Art on each reel number |
-| `expand`, `riichi`, `kyuin`, `door`, `ball`, `consec`, `kakutei`, `jackpot`, `miss`, `heal` | Replace the built-in sound for that event |
+| `expand`, `riichi`, `kyuin`, `door`, `ball`, `consec`, `kakutei`, `jackpot`, `miss`, `heal`, `shatter`, `rewind` | Replace the built-in sound for that event |
 
 </details>
 
@@ -331,7 +331,7 @@ Named after Kinji Hakari's Domain Expansion in Jujutsu Kaisen, the sorcerer who 
 
 ## Notice
 
-Fan project, not affiliated with Jujutsu Kaisen, Gege Akutami, Shueisha or MAPPA, nor with Anthropic (Claude and Claude Code are trademarks of Anthropic). It ships no official art or music: the scenes, the icon and the music were made for this project and the sounds are synthesised. The fonts Dela Gothic One and Yuji Boku have an open licence (OFL, in `public/fonts/OFL.txt`). Files you add to the `custom` folder stay on your machine, and you are responsible for having the rights to them.
+Fan project, not affiliated with Jujutsu Kaisen, Gege Akutami, Shueisha or MAPPA, nor with Anthropic (Claude and Claude Code are trademarks of Anthropic). It ships no official art or music: the scenes, the icon and the music were made for this project, and so were the sounds (`npm run sounds` renders them all again from `scripts/sounds/`). The fonts Dela Gothic One and Yuji Boku have an open licence (OFL, in `public/fonts/OFL.txt`). Files you add to the `custom` folder stay on your machine, and you are responsible for having the rights to them.
 
 ## License
 

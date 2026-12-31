@@ -26,7 +26,20 @@ const DEFAULT_PORT = Number(env('PORT')) || 4111;
 const MAX_BODY = 5 * 1024 * 1024;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CUSTOM_DIR = env('CUSTOM_DIR') || path.join(settings.HOME, 'custom');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ogg': 'audio/ogg' };
+
+// Sends a file, or the part of it a player asks for: without this a song
+// cannot start in the middle.
+function sendFile(req, res, full, type) {
+  const { size } = fs.statSync(full);
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+  const start = range ? Number(range[1]) : 0;
+  const end = range && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (range && start > end) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+  res.writeHead(range ? 206 : 200, { 'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', ...(range && { 'Content-Range': `bytes ${start}-${end}/${size}` }) });
+  return fs.createReadStream(full, { start, end: Math.max(end, 0) }).pipe(res);
+}
+
 const MAX_CONFIG_BODY = 64 * 1024;
 const SOUND_LOG = env('SOUND_LOG') === '1'; // debugging aid, see overlay.js
 const SAVE_DELAY_MS = 1000; // machine.json is written at most once a second
@@ -636,8 +649,7 @@ function createDomainServer({
     if (req.method === 'GET' && url.pathname.startsWith('/custom/')) {
       const name = path.basename(decodeURIComponent(url.pathname.slice('/custom/'.length)));
       if (!customFiles().includes(name)) return res.writeHead(404).end();
-      res.writeHead(200, { 'Content-Type': CUSTOM_MIME[path.extname(name).toLowerCase()] });
-      return fs.createReadStream(path.join(CUSTOM_DIR, name)).pipe(res);
+      return sendFile(req, res, path.join(CUSTOM_DIR, name), CUSTOM_MIME[path.extname(name).toLowerCase()]);
     }
 
     if (req.method === 'GET' && url.pathname === '/icon.png') {
@@ -662,8 +674,7 @@ function createDomainServer({
       if (!full.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
         return res.writeHead(404).end();
       }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
-      return fs.createReadStream(full).pipe(res);
+      return sendFile(req, res, full, MIME[path.extname(full)] || 'application/octet-stream');
     }
 
     res.writeHead(405).end();
